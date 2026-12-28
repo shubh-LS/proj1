@@ -1,0 +1,28 @@
+body {
+    text-align: center;
+}
+body {
+    background-color: rgb(7, 11, 19);
+    color: white;
+}
+form {
+    width: 320px;
+    margin: 20px auto;
+    text-align: left;
+}
+
+label {
+    display: block;
+    margin-top: 10px;
+}
+
+input {
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 5px;
+}
+
+button {
+    width: 100%;
+    margin-top: 15px;
+}
