@@ -1,13 +1,42 @@
 const form = document.getElementById("registration-form");
+const statusMessage = document.getElementById("registration-status");
 
-form.addEventListener("submit", function (event) {
-    event.preventDefault();
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
 
-    const formData = new FormData(form);
+  const registrationData = Object.fromEntries(new FormData(form).entries());
+  const payload = {
+    scholar_number: registrationData.scholar_number.trim(),
+    name: registrationData.name.trim(),
+    branch: registrationData.branch,
+    year: registrationData.year,
+    gender: registrationData.gender.trim(),
+    ph_no: registrationData.phone_number.trim(),
+    email: registrationData.email.trim(),
+  };
 
-    const registrationData = Object.fromEntries(formData.entries());
-    console.log(registrationData);
+  statusMessage.textContent = "Saving registration...";
+
+  try {
+    const response = await fetch("http://127.0.0.1:8000/api/students", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      const detail = Array.isArray(data.detail)
+        ? data.detail.map((issue) => issue.msg).join("; ")
+        : data.detail;
+      throw new Error(detail || "Failed to save registration.");
+    }
 
     form.reset();
+    statusMessage.textContent = "Registration saved.";
+  } catch (error) {
+    statusMessage.textContent = `Error: ${
+      error instanceof Error ? error.message : "Could not save registration."
+    }`;
+  }
 });
-
