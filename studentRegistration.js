@@ -5,10 +5,11 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
   const registrationData = Object.fromEntries(new FormData(form).entries());
+  const branch = document.getElementById("branch");
   const payload = {
     scholar_number: registrationData.scholar_number.trim(),
     name: registrationData.name.trim(),
-    branch: registrationData.branch,
+    branch: branch.selectedOptions[0].textContent.trim(),
     year: registrationData.year,
     gender: registrationData.gender.trim(),
     ph_no: registrationData.phone_number.trim(),
