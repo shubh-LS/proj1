@@ -2,7 +2,7 @@ import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -139,3 +139,49 @@ def list_students():
         return [dict(row) for row in rows]
     finally:
         conn.close()
+
+
+@app.put("/api/students/{scholar_number}")
+def update_student(scholar_number: str, student: StudentUpdate):
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cursor = conn.execute(
+            """
+            UPDATE students
+            SET name = ?, Branch = ?, Year = ?, Gender = ?, ph_no = ?, email = ?
+            WHERE scholar_number = ?
+            """,
+            (
+                student.name,
+                student.branch,
+                student.year,
+                student.gender,
+                student.ph_no,
+                student.email,
+                scholar_number,
+            ),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Student not found.")
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"status": "ok", "scholar_number": scholar_number}
+
+
+@app.delete("/api/students/{scholar_number}")
+def delete_student(scholar_number: str):
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cursor = conn.execute(
+            "DELETE FROM students WHERE scholar_number = ?",
+            (scholar_number,),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Student not found.")
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"status": "ok", "scholar_number": scholar_number}
