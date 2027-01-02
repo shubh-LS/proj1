@@ -3,25 +3,43 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>admin login</title>
-    <link rel="stylesheet" href="style.css">
+    <title>Admin Login | MANIT Gym Selection</title>
+    <link rel="stylesheet" href="admin_login.css">
 </head>
 <body>
-    <h1 id="topHeading">MANIT GYM SELECTION</h1>
-    <h3 id="adminLOGIN"> <b> ADMIN LOGIN</b></h3>
+    <main class="login-shell">
+        <section class="login-card" aria-labelledby="login-heading">
+            <header class="brand-header">
+                <img class="logo" src="Logo-1715284549183.jpeg" alt="MANIT Logo" width="84" height="84">
+                <p class="eyebrow">ADMIN CONTROL ROOM</p>
+                <h1 id="login-heading">MANIT GYM SELECTION</h1>
+                <p class="subtitle">Sign in to manage registrations and selection rounds.</p>
+            </header>
 
-    <img id="manitLogo" src = "Logo-1715284549183.jpeg" alt = "MANIT LOGO" height = "120" width = "120">
-    
-    <form id="adminLoginForm">
-    <label for="email">E-Mail:</label>
-    <input type="email" id="adminEmail" name="email" required><br>
+            <p id="login-error" class="error-message" role="alert" hidden></p>
 
-    <label for="password">Password:</label>
-    <input type="password" id="adminPassword" name="password" required><br>
-    <button type="submit">LOGIN</button><br>
-</form>
-    <script src="adminLogin.js" ></script>
+            <form id="adminLoginForm" class="login-form">
+                <label class="field" for="adminEmail">
+                    <span>Email</span>
+                    <input type="email" id="adminEmail" name="email" placeholder="admin@manit.ac.in" autocomplete="username" required>
+                </label>
 
-    <a href="student_register.html" style="color:#F8FAFC ;"> Student Registration </a>
+                <label class="field" for="adminPassword">
+                    <span>Password</span>
+                    <input type="password" id="adminPassword" name="password" placeholder="Enter your password" autocomplete="current-password" required>
+                </label>
+
+                <button id="loginSubmit" class="submit-button" type="submit">Login</button>
+            </form>
+
+            <footer class="card-footer">
+                <a class="footer-link" href="student_register.html">Go to Student Registration</a>
+            </footer>
+        </section>
+    </main>
+
+    <script src="config.js"></script>
+    <script src="adminSession.js"></script>
+    <script src="adminLogin.js"></script>
 </body>
 </html>

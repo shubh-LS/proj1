@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings | MANIT Gym Selection</title>
+    <link rel="stylesheet" href="registrations.css">
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="registrations.html">MANIT GYM SELECTION</a>
+        <nav class="tabs" aria-label="Admin navigation">
+            <a class="tab" href="registrations.html">Registrations</a>
+            <a class="tab" href="round1.html">Round 1</a>
+            <a class="tab" href="round2.html">Round 2</a>
+            <a class="tab" href="final_results.html">Final Results</a>
+            <a class="tab active" href="settings.html" aria-current="page">Settings</a>
+        </nav>
+        <button id="sign-out-button" class="sign-out" type="button">Sign out</button>
+    </header>
+
+    <main class="page-shell">
+        <section class="page-heading">
+            <div>
+                <p class="eyebrow">ADMIN CONTROL ROOM</p>
+                <h1>SETTINGS</h1>
+            </div>
+        </section>
+
+        <section class="placeholder-panel" aria-label="Settings placeholder">
+            <h2>Coming Soon</h2>
+            <p>
+                Event configuration and control-room preferences will live in this tab.
+            </p>
+            <div class="placeholder-note">
+                <strong>Planned module:</strong> Administrator Access (approving, disabling, and
+                managing admin accounts) will live inside <code>Settings</code> in a future slice.
+            </div>
+        </section>
+    </main>
+
+    <script src="config.js"></script>
+    <script src="adminSession.js"></script>
+    <script>
+        if (window.AdminSession.requireToken()) {
+            window.AdminSession.bindSignOutButton("#sign-out-button");
+        }
+    </script>
+</body>
+</html>

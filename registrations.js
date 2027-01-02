@@ -1,11 +1,9 @@
-const API_BASE_URL = "http://127.0.0.1:8000";
-
 const registrationsBody = document.getElementById("registrations-body");
 const registrationCount = document.getElementById("registration-count");
 const pageMessage = document.getElementById("page-message");
 const searchInput = document.getElementById("search-input");
 const sortField = document.getElementById("sort-field");
-const sortOrder = document.getElementById("sort-order");
+const sortOrderToggle = document.getElementById("sort-order-toggle");
 const studentDialog = document.getElementById("student-dialog");
 const studentForm = document.getElementById("student-form");
 const formMessage = document.getElementById("form-message");
@@ -37,6 +35,11 @@ const branchNames = [
 
 let students = [];
 let editingScholarNumber = null;
+let sortDirection = "asc";
+
+function apiUrl(path) {
+  return `${window.AdminSession.getApiBaseUrl()}${path}`;
+}
 
 function displayBranch(branch) {
   const legacyIndex = Number(branch) - 1;
@@ -67,6 +70,10 @@ function clearFormMessage() {
 }
 
 async function readResponse(response) {
+  if (response.status === 401) {
+    window.AdminSession.handleUnauthorized();
+    throw new Error("Session expired. Redirecting to login...");
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = Array.isArray(data.detail)
@@ -96,7 +103,7 @@ function getSearchText(student) {
 function getVisibleStudents() {
   const query = searchInput.value.trim().toLocaleLowerCase();
   const field = sortField.value;
-  const direction = sortOrder.value === "asc" ? 1 : -1;
+  const direction = sortDirection === "asc" ? 1 : -1;
 
   return students
     .filter((student) => !query || getSearchText(student).includes(query))
@@ -108,6 +115,22 @@ function getVisibleStudents() {
     });
 }
 
+function updateSortToggleUI() {
+  const isAsc = sortDirection === "asc";
+  sortOrderToggle.dataset.order = sortDirection;
+  sortOrderToggle.textContent = isAsc ? "\u2191 Asc" : "\u2193 Desc";
+  sortOrderToggle.setAttribute(
+    "aria-label",
+    `Sort direction: ${isAsc ? "Ascending" : "Descending"}. Click to toggle.`,
+  );
+}
+
+function toggleSortOrder() {
+  sortDirection = sortDirection === "asc" ? "desc" : "asc";
+  updateSortToggleUI();
+  renderStudents();
+}
+
 function createIconButton(label, className, iconMarkup) {
   const button = document.createElement("button");
   button.type = "button";
@@ -116,6 +139,12 @@ function createIconButton(label, className, iconMarkup) {
   button.title = label;
   button.innerHTML = iconMarkup;
   return button;
+}
+
+function createTextCell(value) {
+  const cell = document.createElement("td");
+  cell.textContent = value || "—";
+  return cell;
 }
 
 function renderStudents() {
@@ -169,16 +198,12 @@ function renderStudents() {
   }
 }
 
-function createTextCell(value) {
-  const cell = document.createElement("td");
-  cell.textContent = value || "—";
-  return cell;
-}
-
 async function loadStudents() {
   clearPageMessage();
   try {
-    const response = await fetch(`${API_BASE_URL}/api/students`);
+    const response = await fetch(apiUrl("/api/students"), {
+      headers: window.AdminSession.authHeaders(),
+    });
     const data = await readResponse(response);
     if (!Array.isArray(data)) {
       throw new Error("The server returned an invalid registrations list.");
@@ -240,14 +265,14 @@ async function saveStudent(event) {
     email: String(formData.get("email")).trim(),
   };
   const url = editingScholarNumber
-    ? `${API_BASE_URL}/api/students/${encodeURIComponent(editingScholarNumber)}`
-    : `${API_BASE_URL}/api/students`;
+    ? apiUrl(`/api/students/${encodeURIComponent(editingScholarNumber)}`)
+    : apiUrl("/api/students");
   const method = editingScholarNumber ? "PUT" : "POST";
 
   try {
     const response = await fetch(url, {
       method,
-      headers: { "Content-Type": "application/json" },
+      headers: window.AdminSession.authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload),
     });
     await readResponse(response);
@@ -273,8 +298,11 @@ async function removeStudent(student) {
   clearPageMessage();
   try {
     const response = await fetch(
-      `${API_BASE_URL}/api/students/${encodeURIComponent(student.scholar_number)}`,
-      { method: "DELETE" },
+      apiUrl(`/api/students/${encodeURIComponent(student.scholar_number)}`),
+      {
+        method: "DELETE",
+        headers: window.AdminSession.authHeaders(),
+      },
     );
     await readResponse(response);
     await loadStudents();
@@ -285,13 +313,17 @@ async function removeStudent(student) {
   }
 }
 
-document.getElementById("add-button").addEventListener("click", openAddDialog);
-document.getElementById("print-button").addEventListener("click", () => window.print());
-document.getElementById("close-dialog").addEventListener("click", () => studentDialog.close());
-document.getElementById("cancel-dialog").addEventListener("click", () => studentDialog.close());
-studentForm.addEventListener("submit", saveStudent);
-searchInput.addEventListener("input", renderStudents);
-sortField.addEventListener("change", renderStudents);
-sortOrder.addEventListener("change", renderStudents);
+if (window.AdminSession.requireToken()) {
+  window.AdminSession.bindSignOutButton("#sign-out-button");
+  document.getElementById("add-button").addEventListener("click", openAddDialog);
+  document.getElementById("print-button").addEventListener("click", () => window.print());
+  document.getElementById("close-dialog").addEventListener("click", () => studentDialog.close());
+  document.getElementById("cancel-dialog").addEventListener("click", () => studentDialog.close());
+  studentForm.addEventListener("submit", saveStudent);
+  searchInput.addEventListener("input", renderStudents);
+  sortField.addEventListener("change", renderStudents);
+  sortOrderToggle.addEventListener("click", toggleSortOrder);
 
-loadStudents();
+  updateSortToggleUI();
+  loadStudents();
+}

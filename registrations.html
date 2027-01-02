@@ -11,12 +11,12 @@
         <a class="brand" href="registrations.html">MANIT GYM SELECTION</a>
         <nav class="tabs" aria-label="Admin navigation">
             <a class="tab active" href="registrations.html" aria-current="page">Registrations</a>
-            <a class="tab" href="#">Round 1</a>
-            <a class="tab" href="#">Round 2</a>
-            <a class="tab" href="#">Final Results</a>
-            <a class="tab" href="#">Settings</a>
+            <a class="tab" href="round1.html">Round 1</a>
+            <a class="tab" href="round2.html">Round 2</a>
+            <a class="tab" href="final_results.html">Final Results</a>
+            <a class="tab" href="settings.html">Settings</a>
         </nav>
-        <a class="sign-out" href="admin_login.html">Sign out</a>
+        <button id="sign-out-button" class="sign-out" type="button">Sign out</button>
     </header>
 
     <main class="page-shell">
@@ -48,15 +48,12 @@
                         <option value="branch">Branch</option>
                     </select>
                 </label>
-                <label class="control-field order-field">
+                <div class="control-field order-field">
                     <span>Order</span>
-                    <select id="sort-order">
-                        <option value="asc">Ascending</option>
-                        <option value="desc">Descending</option>
-                    </select>
-                </label>
+                    <button id="sort-order-toggle" class="button button-secondary order-toggle" type="button" data-order="asc" aria-label="Sort direction: Ascending. Click to toggle.">↑ Asc</button>
+                </div>
                 <div class="toolbar-actions">
-                    <button id="add-button" class="button button-primary" type="button">+ Add</button>
+                    <button id="add-button" class="button button-primary" type="button">+ Add Participant</button>
                     <button id="print-button" class="button button-secondary" type="button">Print</button>
                 </div>
             </div>
@@ -159,6 +156,8 @@
         </form>
     </dialog>
 
+    <script src="config.js"></script>
+    <script src="adminSession.js"></script>
     <script src="registrations.js"></script>
 </body>
 </html>
