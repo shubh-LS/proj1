@@ -99,6 +99,11 @@
                     <span>Scholar number</span>
                     <input name="scholar_number" type="text" required>
                 </label>
+                <label id="chest-number-field" class="form-field" hidden>
+                    <span>Chest number</span>
+                    <input name="chest_number" type="text" inputmode="numeric" pattern="[0-9]+" autocomplete="off">
+                    <small>Enter a number not assigned to another participant. “000” can only be used once as a manual override.</small>
+                </label>
                 <label class="form-field">
                     <span>Branch</span>
                     <select name="branch" required>

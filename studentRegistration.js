@@ -19,7 +19,8 @@ form.addEventListener("submit", async (event) => {
   statusMessage.textContent = "Saving registration...";
 
   try {
-    const apiBaseUrl = (window.API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+    const apiBaseUrl = String(window.API_BASE_URL || "").replace(/\/+$/, "");
+    if (!apiBaseUrl) throw new Error("API base URL is not configured.");
     const response = await fetch(`${apiBaseUrl}/api/students`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -35,7 +36,9 @@ form.addEventListener("submit", async (event) => {
     }
 
     form.reset();
-    statusMessage.textContent = "Registration saved.";
+    statusMessage.textContent = data.chest_number
+      ? `Registration saved. Your system-assigned chest number is ${data.chest_number}.`
+      : "Registration saved.";
   } catch (error) {
     statusMessage.textContent = `Error: ${
       error instanceof Error ? error.message : "Could not save registration."

@@ -2,7 +2,6 @@ const resultsBody = document.getElementById("results-body");
 const selectedCount = document.getElementById("selected-count");
 const quotaCount = document.getElementById("quota-count");
 const totalCount = document.getElementById("total-count");
-const formulaDisplay = document.getElementById("formula-display");
 const pageMessage = document.getElementById("page-message");
 const searchInput = document.getElementById("search-input");
 const statusFilter = document.getElementById("status-filter");
@@ -78,7 +77,7 @@ async function readResponse(response) {
 function createTextCell(value, className) {
   const cell = document.createElement("td");
   if (className) cell.className = className;
-  cell.textContent = value || "—";
+  cell.textContent = value ?? "—";
   return cell;
 }
 
@@ -108,7 +107,7 @@ function renderResults() {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
     cell.className = "empty-state";
-    cell.colSpan = 10;
+    cell.colSpan = 12;
     cell.textContent = results.length
       ? "No results match your search or status filter."
       : "No participants registered yet.";
@@ -126,18 +125,13 @@ function renderResults() {
       createTextCell(item.name),
       createTextCell(displayBranch(item.branch)),
       createTextCell(item.year),
+      createTextCell(item.r1_rank ?? "—", "numeric-cell"),
       createTextCell(Number(item.round1_final_score || 0).toFixed(2), "numeric-cell"),
+      createTextCell(item.pushups ?? 0, "numeric-cell"),
+      createTextCell(item.crunches ?? 0, "numeric-cell"),
       createTextCell(Number(item.round2_final_score || 0).toFixed(2), "numeric-cell"),
       createTextCell(Number(item.total_final_score || 0).toFixed(2), "total-score-cell"),
     );
-
-    const statusCell = document.createElement("td");
-    const badge = document.createElement("span");
-    const isSelected = item.status === "Selected";
-    badge.className = `status-pill ${isSelected ? "status-selected" : "status-not-selected"}`;
-    badge.textContent = item.status;
-    statusCell.append(badge);
-    row.append(statusCell);
 
     resultsBody.append(row);
   }
@@ -154,14 +148,10 @@ async function loadResults() {
 
     results = Array.isArray(data.results) ? data.results : [];
     const summary = data.summary || {};
-    const settings = data.settings || {};
 
     selectedCount.textContent = String(summary.selected ?? 0);
-    quotaCount.textContent = String(summary.quota ?? settings.max_selection_quota ?? 50);
+    quotaCount.textContent = String(summary.quota ?? 50);
     totalCount.textContent = String(summary.total ?? results.length);
-    if (settings.round1_weight !== undefined && settings.round2_weight !== undefined) {
-      formulaDisplay.textContent = `Total = (R1 \u00d7 ${settings.round1_weight}) + (R2 \u00d7 ${settings.round2_weight})`;
-    }
     renderResults();
   } catch (error) {
     results = [];

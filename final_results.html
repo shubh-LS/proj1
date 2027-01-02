@@ -25,7 +25,7 @@
             <div>
                 <p class="eyebrow">ADMIN CONTROL ROOM</p>
                 <h1>FINAL RESULTS</h1>
-                <p class="formula-note">Formula: <code id="formula-display">Total = (R1 × 0.4) + (R2 × 0.6)</code></p>
+                <p class="formula-note">Formula: <code id="formula-display">Total = R1 + R2</code></p>
             </div>
             <div class="badge-row" aria-live="polite">
                 <div class="count-badge badge-success">
@@ -69,14 +69,16 @@
                             <th scope="col">Name</th>
                             <th scope="col">Branch</th>
                             <th scope="col">Year</th>
+                            <th scope="col">R1 Rank</th>
                             <th scope="col">R1 Score</th>
+                            <th scope="col">Pushups</th>
+                            <th scope="col">Crunches</th>
                             <th scope="col">R2 Score</th>
-                            <th scope="col">Total Score</th>
-                            <th scope="col">Status</th>
+                            <th scope="col">Total Score (R1 + R2)</th>
                         </tr>
                     </thead>
                     <tbody id="results-body">
-                        <tr><td class="empty-state" colspan="10">Loading final results...</td></tr>
+                        <tr><td class="empty-state" colspan="12">Loading final results...</td></tr>
                     </tbody>
                 </table>
             </div>

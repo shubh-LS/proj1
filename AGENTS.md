@@ -24,13 +24,14 @@
 - `student_register.html`, `studentRegistration.js`, `style.css` — Public student self-registration form.
 
 ## Database Schema
-- `students`: `chest_number` (nullable text), `scholar_number` (PK/unique text), `name`, `branch`, `year`, `gender`, `ph_no`, `email`, `round1_final_score` (default `0`), `round2_final_score` (default `0`), `total_final_score` (default `0`).
-  - Store **final scores only** on `students`; do not add raw reps/timings columns without explicit request.
-  - Keep `POST /api/students` working without requiring score columns or `chest_number`.
+- `students`: `chest_number` (nullable text), `scholar_number` (PK/unique text), `name`, `branch`, `year`, `gender`, `ph_no`, `email`, `r1_rank`, `pushups`, `crunches`, `round1_final_score`, `round2_final_score`, `total_final_score`.
+  - Round scores are derived from `r1_rank` and the pushup/crunch counts using current settings.
+  - Chest numbers are assigned automatically from the settings range. Only admins may override one in Registrations, and only with an unused number; automatic range overflow uses `"000"`. Changing the range reassigns participants.
+  - Keep `POST /api/students` working without requiring score columns or a supplied `chest_number`.
 - `admins`: `id`, `email` (unique), `password_hash`, `role`, `status` (`approved` / `pending` / `disabled`), `created_at`.
   - On startup, if `admins` is empty and `INITIAL_ADMIN_EMAIL` + `INITIAL_ADMIN_PASSWORD` are set, seed one approved admin.
 - `admin_sessions`: `token_hash` (PK, SHA-256 of opaque token), `admin_id`, `expires_at`.
-- `settings`: `id` (PK, always `1`), `round1_weight` (default `0.4`), `round2_weight` (default `0.6`), `max_selection_quota` (default `50`), `chest_start_number` (default `1`), `registration_open` (default `1`), `updated_at`.
+- `settings`: `id` (PK, always `1`), `r1_tiers_json`, `r1_rest_points`, `pushup_points`, `crunch_points`, `max_selection_quota` (default `50`), `chest_start_number` (default `1`), `chest_end_number` (default `100`), `registration_open` (default `1`), `results_finalized` (default `0`), `updated_at`.
 
 ## UI & Scope Rules
 - Theme: **dark slate control-room** (`#0b1220` bg, `#111c2e` surface, `#26364d` borders) with **amber/orange accents** (`#f59e0b` / `#fbbf24`).

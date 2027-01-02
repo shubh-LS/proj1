@@ -1,12 +1,18 @@
 const settingsForm = document.getElementById("settings-form");
-const r1WeightInput = document.getElementById("round1-weight");
-const r2WeightInput = document.getElementById("round2-weight");
+const tierRows = document.getElementById("tier-rows");
+const addTierButton = document.getElementById("add-tier-button");
+const r1RestPointsInput = document.getElementById("r1-rest-points");
+const pushupPointsInput = document.getElementById("pushup-points");
+const crunchPointsInput = document.getElementById("crunch-points");
 const maxQuotaInput = document.getElementById("max-quota");
 const chestStartInput = document.getElementById("chest-start");
+const chestEndInput = document.getElementById("chest-end");
 const registrationOpenInput = document.getElementById("registration-open");
-const weightWarning = document.getElementById("weight-warning");
 const settingsMessage = document.getElementById("settings-message");
 const saveSettingsButton = document.getElementById("save-settings-button");
+const finalizeButton = document.getElementById("finalize-button");
+const finalizeState = document.getElementById("finalize-state");
+const eventMessage = document.getElementById("event-message");
 
 const addAdminForm = document.getElementById("add-admin-form");
 const newAdminEmail = document.getElementById("new-admin-email");
@@ -17,7 +23,6 @@ const adminsMessage = document.getElementById("admins-message");
 const adminsBody = document.getElementById("admins-body");
 
 const backupCsvButton = document.getElementById("backup-csv-button");
-const resetModeSelect = document.getElementById("reset-mode");
 const openResetDialogBtn = document.getElementById("open-reset-dialog");
 const resetMessage = document.getElementById("reset-message");
 const resetDialog = document.getElementById("reset-dialog");
@@ -45,6 +50,56 @@ function clearStatus(element) {
   element.hidden = true;
 }
 
+function createTierRow(tier = {}) {
+  const row = document.createElement("div");
+  row.className = "tier-row";
+  for (const [key, label, value] of [
+    ["from_rank", "From Rank", tier.from_rank ?? ""],
+    ["to_rank", "To Rank", tier.to_rank ?? ""],
+    ["points", "Points", tier.points ?? ""],
+  ]) {
+    const field = document.createElement("label");
+    field.className = "form-field";
+    const caption = document.createElement("span");
+    caption.textContent = label;
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = key === "points" ? "0" : "1";
+    input.step = key === "points" ? "any" : "1";
+    input.dataset.tierField = key;
+    input.value = String(value);
+    input.required = true;
+    field.append(caption, input);
+    row.append(field);
+  }
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "button button-danger-outline";
+  remove.textContent = "Delete";
+  remove.addEventListener("click", () => row.remove());
+  row.append(remove);
+  tierRows.append(row);
+}
+
+function readTiers() {
+  return Array.from(tierRows.querySelectorAll(".tier-row"), (row) => ({
+    from_rank: Number(row.querySelector('[data-tier-field="from_rank"]').value),
+    to_rank: Number(row.querySelector('[data-tier-field="to_rank"]').value),
+    points: Number(row.querySelector('[data-tier-field="points"]').value),
+  }));
+}
+
+function setFinalizeState(finalized) {
+  finalizeButton.textContent = finalized ? "Unlock results" : "Finalize results";
+  finalizeButton.className = finalized
+    ? "button button-primary"
+    : "button button-danger-outline";
+  finalizeState.textContent = finalized
+    ? "Results are finalized; score entry is locked."
+    : "Scores can currently be edited.";
+  finalizeButton.dataset.finalized = String(finalized);
+}
+
 async function readResponse(response) {
   if (response.status === 401) {
     window.AdminSession.handleUnauthorized();
@@ -58,22 +113,6 @@ async function readResponse(response) {
     throw new Error(detail || `Request failed (${response.status}).`);
   }
   return data;
-}
-
-function updateWeightSumWarning() {
-  const w1 = Number(r1WeightInput.value);
-  const w2 = Number(r2WeightInput.value);
-  if (!Number.isFinite(w1) || !Number.isFinite(w2)) {
-    weightWarning.hidden = true;
-    return;
-  }
-  const sum = Math.round((w1 + w2) * 10000) / 10000;
-  if (Math.abs(sum - 1.0) > 1e-6) {
-    weightWarning.textContent = `Warning: Round 1 + Round 2 weights currently sum to ${sum} instead of 1.0.`;
-    weightWarning.hidden = false;
-  } else {
-    weightWarning.hidden = true;
-  }
 }
 
 function formatDate(value) {
@@ -95,12 +134,16 @@ async function loadSettings() {
         headers: window.AdminSession.authHeaders(),
       }),
     );
-    r1WeightInput.value = String(data.round1_weight ?? 0.4);
-    r2WeightInput.value = String(data.round2_weight ?? 0.6);
+    tierRows.replaceChildren();
+    for (const tier of data.r1_tiers ?? []) createTierRow(tier);
+    r1RestPointsInput.value = String(data.r1_rest_points ?? 0);
+    pushupPointsInput.value = String(data.pushup_points ?? 1);
+    crunchPointsInput.value = String(data.crunch_points ?? 1);
     maxQuotaInput.value = String(data.max_selection_quota ?? 50);
     chestStartInput.value = String(data.chest_start_number ?? 1);
+    chestEndInput.value = String(data.chest_end_number ?? 100);
     registrationOpenInput.checked = Boolean(data.registration_open);
-    updateWeightSumWarning();
+    setFinalizeState(Boolean(data.results_finalized));
   } catch (error) {
     showStatus(
       settingsMessage,
@@ -117,10 +160,13 @@ async function saveSettings(event) {
   saveSettingsButton.textContent = "Saving...";
 
   const payload = {
-    round1_weight: Number(r1WeightInput.value),
-    round2_weight: Number(r2WeightInput.value),
+    r1_tiers: readTiers(),
+    r1_rest_points: Number(r1RestPointsInput.value),
+    pushup_points: Number(pushupPointsInput.value),
+    crunch_points: Number(crunchPointsInput.value),
     max_selection_quota: Number(maxQuotaInput.value),
     chest_start_number: Number(chestStartInput.value),
+    chest_end_number: Number(chestEndInput.value),
     registration_open: registrationOpenInput.checked,
   };
 
@@ -132,13 +178,18 @@ async function saveSettings(event) {
         body: JSON.stringify(payload),
       }),
     );
-    updateWeightSumWarning();
     const count = Number(updated.recalculated_students ?? 0);
-    let msg = `Settings saved. Recalculated total scores for ${count} participant${count === 1 ? "" : "s"}.`;
-    if (updated.warning) {
-      msg += ` (${updated.warning})`;
-    }
-    showStatus(settingsMessage, msg, "success");
+    const chestCount = Number(updated.chest_reassigned_count ?? 0);
+    const overflowCount = Number(updated.chest_overflow_count ?? 0);
+    const chestMessage = chestCount
+      ? ` Chest numbers reassigned for ${chestCount} participant${chestCount === 1 ? "" : "s"} (${overflowCount} assigned "000").`
+      : "";
+    showStatus(
+      settingsMessage,
+      `Settings saved. Recalculated all scores for ${count} participant${count === 1 ? "" : "s"}.${chestMessage}`,
+      "success",
+    );
+    setFinalizeState(Boolean(updated.results_finalized));
   } catch (error) {
     showStatus(
       settingsMessage,
@@ -148,6 +199,28 @@ async function saveSettings(event) {
   } finally {
     saveSettingsButton.disabled = false;
     saveSettingsButton.textContent = "Save Settings";
+  }
+}
+
+async function toggleFinalized() {
+  clearStatus(eventMessage);
+  const finalized = finalizeButton.dataset.finalized === "true";
+  if (finalized && !window.confirm("Unlock results and allow score edits again?")) return;
+  finalizeButton.disabled = true;
+  try {
+    const result = await readResponse(
+      await fetch(apiUrl("/api/settings/toggle-finalize"), {
+        method: "POST",
+        headers: window.AdminSession.authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ finalized: !finalized }),
+      }),
+    );
+    setFinalizeState(Boolean(result.results_finalized));
+    showStatus(eventMessage, result.results_finalized ? "Results finalized. Score editing is locked." : "Results unlocked.", "success");
+  } catch (error) {
+    showStatus(eventMessage, error instanceof Error ? error.message : "Could not update result status.", "error");
+  } finally {
+    finalizeButton.disabled = false;
   }
 }
 
@@ -342,14 +415,6 @@ function openResetDialog() {
   resetConfirmInput.value = "";
   confirmResetButton.disabled = true;
 
-  const mode = resetModeSelect.value;
-  if (mode === "full_wipe") {
-    resetDialogSummary.textContent =
-      "This will permanently DELETE ALL student rows from the database. Admin accounts and settings will remain intact.";
-  } else {
-    resetDialogSummary.textContent =
-      "This will clear all chest numbers and reset Round 1, Round 2, and Total scores to 0. Registered students, admins, and settings will remain intact.";
-  }
   resetDialog.showModal();
   resetConfirmInput.focus();
 }
@@ -365,41 +430,41 @@ async function submitBatchReset(event) {
   }
 
   confirmResetButton.disabled = true;
-  confirmResetButton.textContent = "Resetting...";
+  confirmResetButton.textContent = "Starting...";
 
-  const mode = resetModeSelect.value;
   try {
     const result = await readResponse(
-      await fetch(apiUrl("/api/settings/reset-batch"), {
+      await fetch(apiUrl("/api/settings/start-new-round"), {
         method: "POST",
         headers: window.AdminSession.authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ confirm: "RESET", mode }),
+        body: JSON.stringify({ confirm: "RESET" }),
       }),
     );
     resetDialog.close();
-    const label = mode === "full_wipe" ? "deleted" : "reset";
     const rows = Number(result.affected_rows ?? 0);
-    showStatus(
-      resetMessage,
-      `Batch reset complete: ${rows} student record${rows === 1 ? "" : "s"} ${label}. Admin accounts and settings were untouched.`,
-      "success",
-    );
+    showStatus(resetMessage, `New round started. Removed ${rows} participant record${rows === 1 ? "" : "s"}; scoring settings and admins were kept.`, "success");
+    registrationOpenInput.checked = true;
+    setFinalizeState(false);
   } catch (error) {
     resetDialogError.textContent =
-      error instanceof Error ? error.message : "Could not reset batch.";
+      error instanceof Error ? error.message : "Could not start a new round.";
     resetDialogError.hidden = false;
     confirmResetButton.disabled = resetConfirmInput.value !== "RESET";
   } finally {
-    confirmResetButton.textContent = "Confirm Reset";
+    confirmResetButton.textContent = "Start new round";
   }
 }
 
 if (window.AdminSession.requireToken()) {
   window.AdminSession.bindSignOutButton("#sign-out-button");
 
-  r1WeightInput.addEventListener("input", updateWeightSumWarning);
-  r2WeightInput.addEventListener("input", updateWeightSumWarning);
+  addTierButton.addEventListener("click", () => createTierRow());
   settingsForm.addEventListener("submit", saveSettings);
+  registrationOpenInput.addEventListener("change", () => {
+    if (settingsForm.reportValidity()) saveSettings({ preventDefault() {} });
+    else registrationOpenInput.checked = !registrationOpenInput.checked;
+  });
+  finalizeButton.addEventListener("click", toggleFinalized);
   addAdminForm.addEventListener("submit", addAdmin);
   backupCsvButton.addEventListener("click", downloadBackupCsv);
   openResetDialogBtn.addEventListener("click", openResetDialog);

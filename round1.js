@@ -85,7 +85,7 @@ async function readResponse(response) {
 }
 
 function updateSummaryCounts() {
-  const scored = students.filter((s) => Number(s.round1_final_score || 0) > 0).length;
+  const scored = students.filter((s) => s.r1_rank !== null && s.r1_rank !== undefined).length;
   const pending = Math.max(0, students.length - scored);
   scoredCount.textContent = String(scored);
   pendingCount.textContent = String(pending);
@@ -167,10 +167,10 @@ function flashIndicator(indicator, text, isError = false) {
   }
 }
 
-async function saveRound1Score(student, input, saveBtn, indicator, printSpan) {
+async function saveRound1Score(student, input, saveBtn, indicator) {
   const rawValue = input.value.trim();
-  const numericValue = rawValue === "" ? 0 : Number(rawValue);
-  if (!Number.isFinite(numericValue) || numericValue < 0) {
+  const numericValue = rawValue === "" ? null : Number(rawValue);
+  if (numericValue !== null && (!Number.isInteger(numericValue) || numericValue < 1)) {
     flashIndicator(indicator, "Invalid", true);
     input.focus();
     return;
@@ -188,13 +188,12 @@ async function saveRound1Score(student, input, saveBtn, indicator, printSpan) {
         {
           method: "PUT",
           headers: window.AdminSession.authHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ round1_final_score: numericValue }),
+          body: JSON.stringify({ r1_rank: numericValue }),
         },
       ),
     );
     Object.assign(student, updated);
-    input.value = formatScore(updated.round1_final_score);
-    printSpan.textContent = Number(updated.round1_final_score || 0).toFixed(2);
+    input.value = updated.r1_rank ?? "";
     updateSummaryCounts();
     flashIndicator(indicator, "Saved", false);
   } catch (error) {
@@ -216,7 +215,7 @@ function renderRows() {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
     cell.className = "empty-state";
-    cell.colSpan = 6;
+    cell.colSpan = 7;
     cell.textContent = students.length
       ? "No participants match your search."
       : "No participants registered yet.";
@@ -235,21 +234,16 @@ function renderRows() {
       createTextCell(student.year),
     );
 
-    const scoreCell = document.createElement("td");
-    const printSpan = document.createElement("span");
-    printSpan.className = "print-score-value";
-    printSpan.textContent = Number(student.round1_final_score || 0).toFixed(2);
-
+    const rankCell = document.createElement("td");
     const wrap = document.createElement("div");
     wrap.className = "score-cell-wrap";
-
     const input = document.createElement("input");
     input.type = "number";
     input.className = "score-input";
-    input.min = "0";
-    input.step = "any";
-    input.value = formatScore(student.round1_final_score);
-    input.setAttribute("aria-label", `Round 1 final score for ${student.name}`);
+    input.min = "1";
+    input.step = "1";
+    input.value = student.r1_rank ?? "";
+    input.setAttribute("aria-label", `Running rank for ${student.name}`);
 
     const saveBtn = document.createElement("button");
     saveBtn.type = "button";
@@ -261,7 +255,7 @@ function renderRows() {
     indicator.setAttribute("role", "status");
     indicator.setAttribute("aria-live", "polite");
 
-    const triggerSave = () => saveRound1Score(student, input, saveBtn, indicator, printSpan);
+    const triggerSave = () => saveRound1Score(student, input, saveBtn, indicator);
     saveBtn.addEventListener("click", triggerSave);
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -271,8 +265,8 @@ function renderRows() {
     });
 
     wrap.append(input, saveBtn, indicator);
-    scoreCell.append(printSpan, wrap);
-    row.append(scoreCell);
+    rankCell.append(wrap);
+    row.append(rankCell, createTextCell(formatScore(student.round1_final_score), "numeric-cell"));
     round1Body.append(row);
   }
 }
@@ -316,12 +310,13 @@ async function assignChestNumbers() {
     );
     const count = Number(result.assigned_count || 0);
     if (count > 0) {
+      const overflowCount = Number(result.overflow_count || 0);
       showPageMessage(
-        `Assigned ${count} new chest number${count === 1 ? "" : "s"}. Next available: ${result.next_chest_number}.`,
+        `Assigned chest numbers to ${count} previously unassigned participant${count === 1 ? "" : "s"} using the current range. ${overflowCount} overflow participant${overflowCount === 1 ? " was" : "s were"} assigned 000.`,
         "success",
       );
     } else {
-      showPageMessage("All registered participants already have chest numbers.", "warning");
+      showPageMessage("All participants already have chest numbers.", "warning");
     }
     await loadStudentsPreserveMessage();
   } catch (error) {

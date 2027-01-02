@@ -2,6 +2,7 @@ import csv
 import hashlib
 import hmac
 import io
+import json
 import math
 import os
 import secrets
@@ -9,12 +10,12 @@ import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Literal, Optional, Sequence, Tuple, Union
+from typing import Any, Literal, Optional, Sequence, Tuple
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 try:
     from dotenv import load_dotenv
@@ -167,7 +168,7 @@ def initialize_database() -> None:
         score_type = "DOUBLE PRECISION" if is_pg else "REAL"
         admin_id_type = "SERIAL PRIMARY KEY" if is_pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
 
-        # 1. students table (final scores only — no raw reps/timings)
+        # 1. students table (performance inputs and derived final scores)
         _execute(
             conn,
             is_pg,
@@ -181,6 +182,9 @@ def initialize_database() -> None:
                 gender TEXT,
                 ph_no TEXT,
                 email TEXT,
+                r1_rank INTEGER,
+                pushups INTEGER NOT NULL DEFAULT 0,
+                crunches INTEGER NOT NULL DEFAULT 0,
                 round1_final_score {score_type} NOT NULL DEFAULT 0,
                 round2_final_score {score_type} NOT NULL DEFAULT 0,
                 total_final_score {score_type} NOT NULL DEFAULT 0
@@ -197,6 +201,9 @@ def initialize_database() -> None:
             "gender": "TEXT",
             "ph_no": "TEXT",
             "email": "TEXT",
+            "r1_rank": "INTEGER",
+            "pushups": "INTEGER NOT NULL DEFAULT 0",
+            "crunches": "INTEGER NOT NULL DEFAULT 0",
             "round1_final_score": f"{score_type} NOT NULL DEFAULT 0",
             "round2_final_score": f"{score_type} NOT NULL DEFAULT 0",
             "total_final_score": f"{score_type} NOT NULL DEFAULT 0",
@@ -209,11 +216,14 @@ def initialize_database() -> None:
                     is_pg,
                     f'ALTER TABLE students ADD COLUMN IF NOT EXISTS "{column}" {data_type}',
                 )
+            _execute(
+                conn,
+                is_pg,
+                "ALTER TABLE students ALTER COLUMN chest_number TYPE TEXT USING chest_number::TEXT",
+            )
         else:
-            existing_columns = {
-                row["name"].casefold()
-                for row in _fetchall(conn, is_pg, "PRAGMA table_info(students)")
-            }
+            student_info = _fetchall(conn, is_pg, "PRAGMA table_info(students)")
+            existing_columns = {row["name"].casefold() for row in student_info}
             for column, data_type in student_columns.items():
                 if column.casefold() not in existing_columns:
                     _execute(
@@ -221,6 +231,46 @@ def initialize_database() -> None:
                         is_pg,
                         f'ALTER TABLE students ADD COLUMN "{column}" {data_type}',
                     )
+            chest_type = next(
+                (str(row["type"]).upper() for row in student_info if row["name"].casefold() == "chest_number"),
+                "",
+            )
+            if chest_type != "TEXT":
+                _execute(
+                    conn,
+                    is_pg,
+                    f"""CREATE TABLE students__chest_migration (
+                        chest_number TEXT,
+                        scholar_number TEXT PRIMARY KEY,
+                        name TEXT,
+                        branch TEXT,
+                        year TEXT,
+                        gender TEXT,
+                        ph_no TEXT,
+                        email TEXT,
+                        r1_rank INTEGER,
+                        pushups INTEGER NOT NULL DEFAULT 0,
+                        crunches INTEGER NOT NULL DEFAULT 0,
+                        round1_final_score REAL NOT NULL DEFAULT 0,
+                        round2_final_score REAL NOT NULL DEFAULT 0,
+                        total_final_score REAL NOT NULL DEFAULT 0
+                    )""",
+                )
+                _execute(
+                    conn,
+                    is_pg,
+                    """INSERT INTO students__chest_migration (
+                        chest_number, scholar_number, name, branch, year, gender, ph_no,
+                        email, r1_rank, pushups, crunches, round1_final_score,
+                        round2_final_score, total_final_score
+                    )
+                    SELECT CAST(chest_number AS TEXT), scholar_number, name, branch, year,
+                        gender, ph_no, email, r1_rank, pushups, crunches,
+                        round1_final_score, round2_final_score, total_final_score
+                    FROM students""",
+                )
+                _execute(conn, is_pg, "DROP TABLE students")
+                _execute(conn, is_pg, "ALTER TABLE students__chest_migration RENAME TO students")
 
         _execute(
             conn,
@@ -268,22 +318,30 @@ def initialize_database() -> None:
             f"""
             CREATE TABLE IF NOT EXISTS settings (
                 id INTEGER PRIMARY KEY,
-                round1_weight {score_type} NOT NULL DEFAULT 0.4,
-                round2_weight {score_type} NOT NULL DEFAULT 0.6,
                 max_selection_quota INTEGER NOT NULL DEFAULT 50,
+                r1_tiers_json TEXT NOT NULL DEFAULT '[]',
+                r1_rest_points {score_type} NOT NULL DEFAULT 0,
+                pushup_points {score_type} NOT NULL DEFAULT 1,
+                crunch_points {score_type} NOT NULL DEFAULT 1,
                 chest_start_number INTEGER NOT NULL DEFAULT 1,
+                chest_end_number INTEGER NOT NULL DEFAULT 100,
                 registration_open INTEGER NOT NULL DEFAULT 1,
+                results_finalized INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
             )
             """,
         )
 
         settings_columns = {
-            "round1_weight": f"{score_type} NOT NULL DEFAULT 0.4",
-            "round2_weight": f"{score_type} NOT NULL DEFAULT 0.6",
             "max_selection_quota": "INTEGER NOT NULL DEFAULT 50",
+            "r1_tiers_json": "TEXT NOT NULL DEFAULT '[]'",
+            "r1_rest_points": f"{score_type} NOT NULL DEFAULT 0",
+            "pushup_points": f"{score_type} NOT NULL DEFAULT 1",
+            "crunch_points": f"{score_type} NOT NULL DEFAULT 1",
             "chest_start_number": "INTEGER NOT NULL DEFAULT 1",
+            "chest_end_number": "INTEGER NOT NULL DEFAULT 100",
             "registration_open": "INTEGER NOT NULL DEFAULT 1",
+            "results_finalized": "INTEGER NOT NULL DEFAULT 0",
             "updated_at": "TEXT NOT NULL DEFAULT ''",
         }
         if is_pg:
@@ -311,10 +369,11 @@ def initialize_database() -> None:
             is_pg,
             """
             INSERT INTO settings (
-                id, round1_weight, round2_weight, max_selection_quota,
-                chest_start_number, registration_open, updated_at
+                id, max_selection_quota, r1_tiers_json, r1_rest_points,
+                pushup_points, crunch_points, chest_start_number, chest_end_number,
+                registration_open, results_finalized, updated_at
             )
-            VALUES (1, 0.4, 0.6, 50, 1, 1, ?)
+            VALUES (1, 50, '[]', 0, 1, 1, 1, 100, 1, 0, ?)
             ON CONFLICT(id) DO NOTHING
             """,
             (_utc_now_iso(),),
@@ -343,13 +402,13 @@ def initialize_database() -> None:
                 ),
             )
 
+        _assign_missing_chest_numbers(conn, is_pg, _get_settings(conn, is_pg))
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     finally:
         conn.close()
-
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -381,7 +440,6 @@ class LoginRequest(BaseModel):
 
 
 class StudentPayload(BaseModel):
-    chest_number: Optional[Union[str, int]] = None
     scholar_number: str = Field(min_length=1)
     name: str = Field(min_length=1)
     branch: str = Field(min_length=1)
@@ -399,50 +457,91 @@ class StudentPayload(BaseModel):
             raise ValueError("Field cannot be blank.")
         return cleaned
 
+
+class StudentUpdatePayload(StudentPayload):
+    chest_number: Optional[str] = None
+
     @field_validator("chest_number")
     @classmethod
-    def normalize_chest_number(cls, value: Optional[Union[str, int]]) -> Optional[str]:
+    def normalize_chest_number(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
             return None
-        cleaned = str(value).strip()
-        return cleaned or None
+        cleaned = value.strip()
+        if not cleaned or not cleaned.isascii() or not cleaned.isdigit():
+            raise ValueError("Chest number must contain digits only.")
+        if cleaned == "000":
+            return cleaned
+        number = int(cleaned)
+        if number < 1:
+            raise ValueError('Chest number must be positive or "000".')
+        return str(number)
 
 
 class Round1ScorePayload(BaseModel):
-    round1_final_score: float = Field(ge=0)
-
-    @field_validator("round1_final_score")
-    @classmethod
-    def ensure_finite_score(cls, value: float) -> float:
-        if not math.isfinite(value):
-            raise ValueError("Score must be a finite number.")
-        return round(float(value), 2)
+    r1_rank: Optional[int] = Field(default=None, ge=1)
 
 
 class Round2ScorePayload(BaseModel):
-    round2_final_score: float = Field(ge=0)
+    pushups: int = Field(ge=0)
+    crunches: int = Field(ge=0)
 
-    @field_validator("round2_final_score")
+
+class Round1TierPayload(BaseModel):
+    from_rank: int = Field(ge=1)
+    to_rank: int = Field(ge=1)
+    points: float = Field(ge=0)
+
+    @field_validator("points")
     @classmethod
-    def ensure_finite_score(cls, value: float) -> float:
+    def ensure_finite_points(cls, value: float) -> float:
         if not math.isfinite(value):
-            raise ValueError("Score must be a finite number.")
-        return round(float(value), 2)
+            raise ValueError("Tier points must be finite.")
+        return float(value)
 
 
 class SettingsPayload(BaseModel):
-    round1_weight: float = Field(ge=0, le=10)
-    round2_weight: float = Field(ge=0, le=10)
-    max_selection_quota: int = Field(ge=1)
-    chest_start_number: int = Field(ge=1)
-    registration_open: bool
+    r1_tiers: list[Round1TierPayload] = Field(default_factory=list)
+    r1_rest_points: float = Field(default=0, ge=0)
+    pushup_points: float = Field(default=1, ge=0)
+    crunch_points: float = Field(default=1, ge=0)
+    max_selection_quota: int = Field(default=50, ge=1)
+    chest_start_number: int = Field(default=1, ge=1)
+    chest_end_number: int = Field(default=100, ge=1)
+    registration_open: bool = True
 
-    @field_validator("round1_weight", "round2_weight")
+    @field_validator("r1_rest_points", "pushup_points", "crunch_points")
     @classmethod
-    def ensure_finite_weight(cls, value: float) -> float:
+    def ensure_finite_points(cls, value: float) -> float:
         if not math.isfinite(value):
-            raise ValueError("Weight must be a finite number.")
+            raise ValueError("Points must be finite.")
         return float(value)
+
+    @field_validator("r1_tiers")
+    @classmethod
+    def validate_tiers(cls, tiers: list[Round1TierPayload]) -> list[Round1TierPayload]:
+        ordered = sorted(tiers, key=lambda tier: tier.from_rank)
+        previous_to = 0
+        for tier in ordered:
+            if tier.to_rank < tier.from_rank:
+                raise ValueError("Tier end rank must be at least its start rank.")
+            if tier.from_rank <= previous_to:
+                raise ValueError("Round 1 rank tiers cannot overlap.")
+            previous_to = tier.to_rank
+        return ordered
+
+    @model_validator(mode="after")
+    def validate_chest_range(self) -> "SettingsPayload":
+        if self.chest_end_number < self.chest_start_number:
+            raise ValueError("Chest end number must be at least the start number.")
+        return self
+
+
+class FinalizePayload(BaseModel):
+    finalized: bool
+
+
+class StartNewRoundPayload(BaseModel):
+    confirm: Literal["RESET"]
 
 
 class CreateAdminPayload(BaseModel):
@@ -472,19 +571,21 @@ class AdminStatusPayload(BaseModel):
     status: Literal["approved", "disabled"]
 
 
-class ResetBatchPayload(BaseModel):
-    confirm: str
-    mode: Literal["scores_only", "full_wipe"]
+def _round1_score(rank: Any, tiers: list[dict[str, Any]], rest_points: Any) -> float:
+    if rank is None:
+        return 0.0
+    numeric_rank = int(rank)
+    for tier in tiers:
+        if int(tier["from_rank"]) <= numeric_rank <= int(tier["to_rank"]):
+            return float(tier["points"])
+    return float(rest_points or 0)
 
 
-def _compute_total_score(
-    round1_score: Any, round2_score: Any, round1_weight: Any, round2_weight: Any
-) -> float:
-    r1 = float(round1_score or 0)
-    r2 = float(round2_score or 0)
-    w1 = float(round1_weight)
-    w2 = float(round2_weight)
-    return round((r1 * w1) + (r2 * w2), 2)
+def _compute_round2_score(pushups: Any, crunches: Any, settings: dict[str, Any]) -> float:
+    return (
+        int(pushups or 0) * float(settings["pushup_points"])
+        + int(crunches or 0) * float(settings["crunch_points"])
+    )
 
 
 def _get_settings(conn: Any, is_pg: bool) -> dict[str, Any]:
@@ -494,11 +595,15 @@ def _get_settings(conn: Any, is_pg: bool) -> dict[str, Any]:
         """
         SELECT
             id,
-            round1_weight,
-            round2_weight,
             max_selection_quota,
+            r1_tiers_json,
+            r1_rest_points,
+            pushup_points,
+            crunch_points,
             chest_start_number,
+            chest_end_number,
             registration_open,
+            results_finalized,
             updated_at
         FROM settings
         WHERE id = 1
@@ -511,35 +616,52 @@ def _get_settings(conn: Any, is_pg: bool) -> dict[str, Any]:
             is_pg,
             """
             INSERT INTO settings (
-                id, round1_weight, round2_weight, max_selection_quota,
-                chest_start_number, registration_open, updated_at
+                id, max_selection_quota, r1_tiers_json, r1_rest_points,
+                pushup_points, crunch_points, chest_start_number, chest_end_number,
+                registration_open, results_finalized, updated_at
             )
-            VALUES (1, 0.4, 0.6, 50, 1, 1, ?)
+            VALUES (1, 50, '[]', 0, 1, 1, 1, 100, 1, 0, ?)
             """,
             (now,),
         )
         return {
             "id": 1,
-            "round1_weight": 0.4,
-            "round2_weight": 0.6,
             "max_selection_quota": 50,
+            "r1_tiers": [],
+            "r1_tiers_json": "[]",
+            "r1_rest_points": 0.0,
+            "pushup_points": 1.0,
+            "crunch_points": 1.0,
             "chest_start_number": 1,
+            "chest_end_number": 100,
             "registration_open": True,
+            "results_finalized": False,
             "updated_at": now,
         }
+    try:
+        tiers = json.loads(row["r1_tiers_json"] or "[]")
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("Stored Round 1 tier configuration is invalid.") from exc
+    if not isinstance(tiers, list):
+        raise ValueError("Stored Round 1 tier configuration must be a list.")
     return {
         "id": int(row["id"]),
-        "round1_weight": float(row["round1_weight"]),
-        "round2_weight": float(row["round2_weight"]),
         "max_selection_quota": int(row["max_selection_quota"]),
+        "r1_tiers": tiers,
+        "r1_tiers_json": row["r1_tiers_json"] or "[]",
+        "r1_rest_points": float(row["r1_rest_points"] or 0),
+        "pushup_points": float(row["pushup_points"] or 0),
+        "crunch_points": float(row["crunch_points"] or 0),
         "chest_start_number": int(row["chest_start_number"]),
+        "chest_end_number": int(row["chest_end_number"]),
         "registration_open": bool(row["registration_open"]),
+        "results_finalized": bool(row["results_finalized"]),
         "updated_at": row["updated_at"],
     }
 
 
 def _recalculate_all_totals(
-    conn: Any, is_pg: bool, round1_weight: float, round2_weight: float
+    conn: Any, is_pg: bool, settings: dict[str, Any]
 ) -> int:
     rows = _fetchall(
         conn,
@@ -547,23 +669,23 @@ def _recalculate_all_totals(
         """
         SELECT
             scholar_number,
-            COALESCE(round1_final_score, 0) AS round1_final_score,
-            COALESCE(round2_final_score, 0) AS round2_final_score
+            r1_rank,
+            COALESCE(pushups, 0) AS pushups,
+            COALESCE(crunches, 0) AS crunches
         FROM students
         """,
     )
     for row in rows:
-        total = _compute_total_score(
-            row["round1_final_score"],
-            row["round2_final_score"],
-            round1_weight,
-            round2_weight,
-        )
+        r1_score = _round1_score(row["r1_rank"], settings["r1_tiers"], settings["r1_rest_points"])
+        r2_score = _compute_round2_score(row["pushups"], row["crunches"], settings)
+        total = r1_score + r2_score
         _execute(
             conn,
             is_pg,
-            "UPDATE students SET total_final_score = ? WHERE scholar_number = ?",
-            (total, row["scholar_number"]),
+            """UPDATE students
+            SET round1_final_score = ?, round2_final_score = ?, total_final_score = ?
+            WHERE scholar_number = ?""",
+            (r1_score, r2_score, total, row["scholar_number"]),
         )
     return len(rows)
 
@@ -582,6 +704,9 @@ def _fetch_student(conn: Any, is_pg: bool, scholar_number: str) -> Optional[dict
             gender AS gender,
             ph_no,
             email,
+            r1_rank,
+            COALESCE(pushups, 0) AS pushups,
+            COALESCE(crunches, 0) AS crunches,
             COALESCE(round1_final_score, 0) AS round1_final_score,
             COALESCE(round2_final_score, 0) AS round2_final_score,
             COALESCE(total_final_score, 0) AS total_final_score
@@ -592,9 +717,9 @@ def _fetch_student(conn: Any, is_pg: bool, scholar_number: str) -> Optional[dict
     )
     if not row:
         return None
-    row["round1_final_score"] = round(float(row["round1_final_score"] or 0), 2)
-    row["round2_final_score"] = round(float(row["round2_final_score"] or 0), 2)
-    row["total_final_score"] = round(float(row["total_final_score"] or 0), 2)
+    row["round1_final_score"] = float(row["round1_final_score"] or 0)
+    row["round2_final_score"] = float(row["round2_final_score"] or 0)
+    row["total_final_score"] = float(row["total_final_score"] or 0)
     return row
 
 
@@ -612,6 +737,9 @@ def _fetch_all_students(conn: Any, is_pg: bool) -> list[dict[str, Any]]:
             gender AS gender,
             ph_no,
             email,
+            r1_rank,
+            COALESCE(pushups, 0) AS pushups,
+            COALESCE(crunches, 0) AS crunches,
             COALESCE(round1_final_score, 0) AS round1_final_score,
             COALESCE(round2_final_score, 0) AS round2_final_score,
             COALESCE(total_final_score, 0) AS total_final_score
@@ -620,10 +748,81 @@ def _fetch_all_students(conn: Any, is_pg: bool) -> list[dict[str, Any]]:
         """,
     )
     for row in rows:
-        row["round1_final_score"] = round(float(row["round1_final_score"] or 0), 2)
-        row["round2_final_score"] = round(float(row["round2_final_score"] or 0), 2)
-        row["total_final_score"] = round(float(row["total_final_score"] or 0), 2)
+        row["round1_final_score"] = float(row["round1_final_score"] or 0)
+        row["round2_final_score"] = float(row["round2_final_score"] or 0)
+        row["total_final_score"] = float(row["total_final_score"] or 0)
     return rows
+
+
+def _assign_missing_chest_numbers(
+    conn: Any, is_pg: bool, settings: dict[str, Any]
+) -> dict[str, int]:
+    students = _fetch_all_students(conn, is_pg)
+    used_numbers: set[int] = set()
+    unassigned: list[dict[str, Any]] = []
+    for student in students:
+        raw_chest = str(student["chest_number"] or "").strip()
+        if raw_chest:
+            if raw_chest.isdigit():
+                used_numbers.add(int(raw_chest))
+        else:
+            unassigned.append(student)
+
+    start_num = int(settings["chest_start_number"])
+    end_num = int(settings["chest_end_number"])
+    next_num = start_num
+    overflow_count = 0
+    for student in unassigned:
+        while next_num in used_numbers and next_num <= end_num:
+            next_num += 1
+        chest_number = str(next_num) if next_num <= end_num else "000"
+        _execute(
+            conn,
+            is_pg,
+            "UPDATE students SET chest_number = ? WHERE scholar_number = ?",
+            (chest_number, student["scholar_number"]),
+        )
+        if chest_number == "000":
+            overflow_count += 1
+        else:
+            used_numbers.add(next_num)
+            next_num += 1
+
+    return {
+        "assigned_count": len(unassigned),
+        "overflow_count": overflow_count,
+        "next_chest_number": next_num,
+        "chest_end_number": end_num,
+    }
+
+
+def _reassign_chest_numbers(
+    conn: Any, is_pg: bool, settings: dict[str, Any]
+) -> dict[str, int]:
+    students = _fetch_all_students(conn, is_pg)
+    start_num = int(settings["chest_start_number"])
+    end_num = int(settings["chest_end_number"])
+    overflow_count = 0
+
+    for index, student in enumerate(students):
+        number = start_num + index
+        chest_number = str(number) if number <= end_num else "000"
+        if str(student["chest_number"] or "") != chest_number:
+            _execute(
+                conn,
+                is_pg,
+                "UPDATE students SET chest_number = ? WHERE scholar_number = ?",
+                (chest_number, student["scholar_number"]),
+            )
+        if chest_number == "000":
+            overflow_count += 1
+
+    return {
+        "assigned_count": len(students),
+        "overflow_count": overflow_count,
+        "next_chest_number": min(start_num + len(students), end_num + 1),
+        "chest_end_number": end_num,
+    }
 
 
 def _build_ranked_results(
@@ -848,11 +1047,10 @@ def upsert_student(
             is_pg,
             """
             INSERT INTO students (
-                chest_number, scholar_number, name, branch, year, gender, ph_no, email
+                scholar_number, name, branch, year, gender, ph_no, email
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(scholar_number) DO UPDATE SET
-                chest_number = COALESCE(excluded.chest_number, students.chest_number),
                 name = excluded.name,
                 branch = excluded.branch,
                 year = excluded.year,
@@ -861,7 +1059,6 @@ def upsert_student(
                 email = excluded.email
             """,
             (
-                student.chest_number,
                 student.scholar_number,
                 student.name,
                 student.branch,
@@ -870,6 +1067,13 @@ def upsert_student(
                 student.ph_no,
                 student.email,
             ),
+        )
+        _assign_missing_chest_numbers(conn, is_pg, current_settings)
+        student_row = _fetchone(
+            conn,
+            is_pg,
+            "SELECT chest_number FROM students WHERE scholar_number = ?",
+            (student.scholar_number,),
         )
         conn.commit()
     except HTTPException:
@@ -880,7 +1084,11 @@ def upsert_student(
     finally:
         conn.close()
 
-    return {"status": "ok", "scholar_number": student.scholar_number}
+    return {
+        "status": "ok",
+        "scholar_number": student.scholar_number,
+        "chest_number": student_row["chest_number"] if student_row else None,
+    }
 
 
 @app.get("/api/students")
@@ -897,40 +1105,9 @@ def assign_chest_numbers(_current_admin: dict[str, Any] = Depends(require_admin)
     conn, is_pg = _open_connection()
     try:
         current_settings = _get_settings(conn, is_pg)
-        start_num = int(current_settings["chest_start_number"])
-        students = _fetch_all_students(conn, is_pg)
-
-        used_numbers: set[int] = set()
-        unassigned: list[dict[str, Any]] = []
-        for student in students:
-            raw_chest = str(student["chest_number"] or "").strip()
-            if raw_chest:
-                if raw_chest.isdigit():
-                    used_numbers.add(int(raw_chest))
-            else:
-                unassigned.append(student)
-
-        next_num = start_num
-        assigned_count = 0
-        for student in unassigned:
-            while next_num in used_numbers:
-                next_num += 1
-            _execute(
-                conn,
-                is_pg,
-                "UPDATE students SET chest_number = ? WHERE scholar_number = ?",
-                (str(next_num), student["scholar_number"]),
-            )
-            used_numbers.add(next_num)
-            next_num += 1
-            assigned_count += 1
-
+        assignment = _assign_missing_chest_numbers(conn, is_pg, current_settings)
         conn.commit()
-        return {
-            "status": "ok",
-            "assigned_count": assigned_count,
-            "next_chest_number": next_num,
-        }
+        return {"status": "ok", **assignment}
     except Exception:
         conn.rollback()
         raise
@@ -951,22 +1128,19 @@ def update_round1_score(
             raise HTTPException(status_code=404, detail="Student not found.")
 
         current_settings = _get_settings(conn, is_pg)
-        new_r1 = float(payload.round1_final_score)
-        new_total = _compute_total_score(
-            new_r1,
-            existing["round2_final_score"],
-            current_settings["round1_weight"],
-            current_settings["round2_weight"],
-        )
+        if current_settings["results_finalized"]:
+            raise HTTPException(status_code=403, detail="Results are finalized. Unlock results to edit scores.")
+        new_r1 = _round1_score(payload.r1_rank, current_settings["r1_tiers"], current_settings["r1_rest_points"])
+        new_total = new_r1 + float(existing["round2_final_score"] or 0)
         _execute(
             conn,
             is_pg,
             """
             UPDATE students
-            SET round1_final_score = ?, total_final_score = ?
+            SET r1_rank = ?, round1_final_score = ?, total_final_score = ?
             WHERE scholar_number = ?
             """,
-            (new_r1, new_total, scholar_number),
+            (payload.r1_rank, new_r1, new_total, scholar_number),
         )
         conn.commit()
         return _fetch_student(conn, is_pg, scholar_number)
@@ -992,22 +1166,19 @@ def update_round2_score(
             raise HTTPException(status_code=404, detail="Student not found.")
 
         current_settings = _get_settings(conn, is_pg)
-        new_r2 = float(payload.round2_final_score)
-        new_total = _compute_total_score(
-            existing["round1_final_score"],
-            new_r2,
-            current_settings["round1_weight"],
-            current_settings["round2_weight"],
-        )
+        if current_settings["results_finalized"]:
+            raise HTTPException(status_code=403, detail="Results are finalized. Unlock results to edit scores.")
+        new_r2 = _compute_round2_score(payload.pushups, payload.crunches, current_settings)
+        new_total = float(existing["round1_final_score"] or 0) + new_r2
         _execute(
             conn,
             is_pg,
             """
             UPDATE students
-            SET round2_final_score = ?, total_final_score = ?
+            SET pushups = ?, crunches = ?, round2_final_score = ?, total_final_score = ?
             WHERE scholar_number = ?
             """,
-            (new_r2, new_total, scholar_number),
+            (payload.pushups, payload.crunches, new_r2, new_total, scholar_number),
         )
         conn.commit()
         return _fetch_student(conn, is_pg, scholar_number)
@@ -1023,52 +1194,62 @@ def update_round2_score(
 @app.put("/api/students/{scholar_number}")
 def update_student(
     scholar_number: str,
-    student: StudentPayload,
+    student: StudentUpdatePayload,
     _current_admin: dict[str, Any] = Depends(require_admin),
 ):
     conn, is_pg = _open_connection()
     try:
-        if "chest_number" in student.model_fields_set:
-            cur = _execute(
-                conn,
-                is_pg,
-                """
-                UPDATE students
-                SET chest_number = ?, name = ?, branch = ?, year = ?, gender = ?, ph_no = ?, email = ?
-                WHERE scholar_number = ?
-                """,
-                (
-                    student.chest_number,
-                    student.name,
-                    student.branch,
-                    student.year,
-                    student.gender,
-                    student.ph_no,
-                    student.email,
-                    scholar_number,
-                ),
-            )
-        else:
-            cur = _execute(
-                conn,
-                is_pg,
-                """
-                UPDATE students
-                SET name = ?, branch = ?, year = ?, gender = ?, ph_no = ?, email = ?
-                WHERE scholar_number = ?
-                """,
-                (
-                    student.name,
-                    student.branch,
-                    student.year,
-                    student.gender,
-                    student.ph_no,
-                    student.email,
-                    scholar_number,
-                ),
-            )
-        if cur.rowcount == 0:
+        existing_student = _fetchone(
+            conn,
+            is_pg,
+            "SELECT chest_number FROM students WHERE scholar_number = ?",
+            (scholar_number,),
+        )
+        if not existing_student:
             raise HTTPException(status_code=404, detail="Student not found.")
+
+        chest_number = existing_student["chest_number"]
+        if "chest_number" in student.model_fields_set:
+            if student.chest_number is None:
+                raise HTTPException(status_code=422, detail="Chest number cannot be empty.")
+            chest_number = student.chest_number
+            if chest_number != str(existing_student["chest_number"] or ""):
+                duplicate = _fetchone(
+                    conn,
+                    is_pg,
+                    """
+                    SELECT scholar_number
+                    FROM students
+                    WHERE chest_number = ? AND scholar_number <> ?
+                    LIMIT 1
+                    """,
+                    (chest_number, scholar_number),
+                )
+                if duplicate:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f'Chest number "{chest_number}" is already assigned.',
+                    )
+
+        _execute(
+            conn,
+            is_pg,
+            """
+            UPDATE students
+            SET chest_number = ?, name = ?, branch = ?, year = ?, gender = ?, ph_no = ?, email = ?
+            WHERE scholar_number = ?
+            """,
+            (
+                chest_number,
+                student.name,
+                student.branch,
+                student.year,
+                student.gender,
+                student.ph_no,
+                student.email,
+                scholar_number,
+            ),
+        )
         conn.commit()
     except HTTPException:
         raise
@@ -1078,7 +1259,11 @@ def update_student(
     finally:
         conn.close()
 
-    return {"status": "ok", "scholar_number": scholar_number}
+    return {
+        "status": "ok",
+        "scholar_number": scholar_number,
+        "chest_number": chest_number,
+    }
 
 
 @app.delete("/api/students/{scholar_number}")
@@ -1176,9 +1361,12 @@ def export_results_csv(
                     "Name",
                     "Branch",
                     "Year",
+                    "R1 Rank",
                     "Gender",
                     "Phone",
                     "Email",
+                    "Pushups",
+                    "Crunches",
                     "Round 1 Score",
                     "Round 2 Score",
                     "Total Score",
@@ -1194,9 +1382,12 @@ def export_results_csv(
                         r["name"],
                         r["branch"],
                         r["year"],
+                        r["r1_rank"] if r["r1_rank"] is not None else "",
                         r["gender"],
                         r["ph_no"],
                         r["email"],
+                        r["pushups"],
+                        r["crunches"],
                         f"{r['round1_final_score']:.2f}",
                         f"{r['round2_final_score']:.2f}",
                         f"{r['total_final_score']:.2f}",
@@ -1240,45 +1431,109 @@ def update_settings(
     try:
         now = _utc_now_iso()
         reg_open_int = 1 if payload.registration_open else 0
-        _get_settings(conn, is_pg)
+        previous_settings = _get_settings(conn, is_pg)
+        chest_range_changed = (
+            previous_settings["chest_start_number"] != payload.chest_start_number
+            or previous_settings["chest_end_number"] != payload.chest_end_number
+        )
         _execute(
             conn,
             is_pg,
             """
             UPDATE settings
-            SET round1_weight = ?,
-                round2_weight = ?,
+            SET r1_tiers_json = ?,
+                r1_rest_points = ?,
+                pushup_points = ?,
+                crunch_points = ?,
                 max_selection_quota = ?,
                 chest_start_number = ?,
+                chest_end_number = ?,
                 registration_open = ?,
                 updated_at = ?
             WHERE id = 1
             """,
             (
-                payload.round1_weight,
-                payload.round2_weight,
+                json.dumps([tier.model_dump() for tier in payload.r1_tiers]),
+                payload.r1_rest_points,
+                payload.pushup_points,
+                payload.crunch_points,
                 payload.max_selection_quota,
                 payload.chest_start_number,
+                payload.chest_end_number,
                 reg_open_int,
                 now,
             ),
         )
-        recalculated_count = _recalculate_all_totals(
-            conn, is_pg, payload.round1_weight, payload.round2_weight
+        updated = _get_settings(conn, is_pg)
+        chest_assignment = (
+            _reassign_chest_numbers(conn, is_pg, updated)
+            if chest_range_changed
+            else {"assigned_count": 0, "overflow_count": 0}
         )
+        recalculated_count = _recalculate_all_totals(conn, is_pg, updated)
         conn.commit()
 
         updated = _get_settings(conn, is_pg)
-        weight_sum = round(payload.round1_weight + payload.round2_weight, 4)
-        warning = (
-            f"Weights sum to {weight_sum}, not 1.0."
-            if abs(weight_sum - 1.0) > 1e-6
-            else None
-        )
         return {
             **updated,
             "recalculated_students": recalculated_count,
-            "warning": warning,
+            "chest_reassigned_count": chest_assignment["assigned_count"],
+            "chest_overflow_count": chest_assignment["overflow_count"],
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@app.post("/api/settings/toggle-finalize")
+def toggle_finalize(
+    payload: FinalizePayload,
+    _current_admin: dict[str, Any] = Depends(require_admin),
+):
+    conn, is_pg = _open_connection()
+    try:
+        _get_settings(conn, is_pg)
+        _execute(
+            conn,
+            is_pg,
+            "UPDATE settings SET results_finalized = ?, updated_at = ? WHERE id = 1",
+            (1 if payload.finalized else 0, _utc_now_iso()),
+        )
+        conn.commit()
+        return {"status": "ok", "results_finalized": payload.finalized}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@app.post("/api/settings/start-new-round")
+def start_new_round(
+    payload: StartNewRoundPayload,
+    _current_admin: dict[str, Any] = Depends(require_admin),
+):
+    if payload.confirm != "RESET":
+        raise HTTPException(status_code=400, detail="Confirmation text must match 'RESET' exactly.")
+    conn, is_pg = _open_connection()
+    try:
+        cur = _execute(conn, is_pg, "DELETE FROM students")
+        _execute(
+            conn,
+            is_pg,
+            """UPDATE settings
+            SET results_finalized = 0, registration_open = 1, updated_at = ?
+            WHERE id = 1""",
+            (_utc_now_iso(),),
+        )
+        conn.commit()
+        return {
+            "status": "ok",
+            "affected_rows": cur.rowcount,
+            "results_finalized": False,
+            "registration_open": True,
         }
     except Exception:
         conn.rollback()
@@ -1405,49 +1660,6 @@ def update_admin_status(
         return updated
     except HTTPException:
         raise
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-
-
-@app.post("/api/settings/reset-batch")
-def reset_batch(
-    payload: ResetBatchPayload,
-    _current_admin: dict[str, Any] = Depends(require_admin),
-):
-    if payload.confirm != "RESET":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Confirmation text must match 'RESET' exactly.",
-        )
-
-    conn, is_pg = _open_connection()
-    try:
-        if payload.mode == "scores_only":
-            cur = _execute(
-                conn,
-                is_pg,
-                """
-                UPDATE students
-                SET chest_number = NULL,
-                    round1_final_score = 0,
-                    round2_final_score = 0,
-                    total_final_score = 0
-                """,
-            )
-            affected = cur.rowcount
-        else:
-            cur = _execute(conn, is_pg, "DELETE FROM students")
-            affected = cur.rowcount
-
-        conn.commit()
-        return {
-            "status": "ok",
-            "mode": payload.mode,
-            "affected_rows": affected,
-        }
     except Exception:
         conn.rollback()
         raise

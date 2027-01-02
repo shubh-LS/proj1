@@ -32,7 +32,7 @@ const branchNames = [
 ];
 
 let students = [];
-let weights = { round1_weight: 0.4, round2_weight: 0.6 };
+let multipliers = { pushup_points: 1, crunch_points: 1 };
 let sortDirection = "desc";
 const indicatorTimers = new WeakMap();
 
@@ -54,13 +54,11 @@ function formatInputScore(value) {
   return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/\.?0+$/, "");
 }
 
-function computeTotal(r1, r2) {
-  const total = Number(r1 || 0) * weights.round1_weight + Number(r2 || 0) * weights.round2_weight;
-  return Math.round(total * 100) / 100;
-}
-
-function updateFormulaLabel() {
-  formulaDisplay.textContent = `Total = (R1 \u00d7 ${weights.round1_weight}) + (R2 \u00d7 ${weights.round2_weight})`;
+function computeRound2(pushups, crunches) {
+  return Math.round((
+    Number(pushups || 0) * multipliers.pushup_points
+    + Number(crunches || 0) * multipliers.crunch_points
+  ) * 100) / 100;
 }
 
 function showPageMessage(message, type = "error") {
@@ -183,12 +181,12 @@ function flashIndicator(indicator, text, isError = false) {
   }
 }
 
-async function saveRound2Score(student, input, saveBtn, indicator, printSpan, totalCell) {
-  const rawValue = input.value.trim();
-  const numericValue = rawValue === "" ? 0 : Number(rawValue);
-  if (!Number.isFinite(numericValue) || numericValue < 0) {
+async function saveRound2Score(student, pushupsInput, crunchesInput, saveBtn, indicator) {
+  const pushups = Number(pushupsInput.value);
+  const crunches = Number(crunchesInput.value);
+  if (!Number.isInteger(pushups) || pushups < 0 || !Number.isInteger(crunches) || crunches < 0) {
     flashIndicator(indicator, "Invalid", true);
-    input.focus();
+    (!Number.isInteger(pushups) || pushups < 0 ? pushupsInput : crunchesInput).focus();
     return;
   }
 
@@ -204,14 +202,19 @@ async function saveRound2Score(student, input, saveBtn, indicator, printSpan, to
         {
           method: "PUT",
           headers: window.AdminSession.authHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ round2_final_score: numericValue }),
+          body: JSON.stringify({ pushups, crunches }),
         },
       ),
     );
     Object.assign(student, updated);
-    input.value = formatInputScore(updated.round2_final_score);
-    printSpan.textContent = Number(updated.round2_final_score || 0).toFixed(2);
-    totalCell.textContent = Number(updated.total_final_score || 0).toFixed(2);
+    pushupsInput.value = String(updated.pushups ?? 0);
+    crunchesInput.value = String(updated.crunches ?? 0);
+    const row = pushupsInput.closest("tr");
+    const printValues = row.querySelectorAll(".print-score-value");
+    printValues[0].textContent = String(updated.pushups ?? 0);
+    printValues[1].textContent = String(updated.crunches ?? 0);
+    row.querySelector(".r2-score-value").textContent = formatInputScore(updated.round2_final_score);
+    row.querySelector(".total-score-cell").textContent = formatInputScore(updated.total_final_score);
     const scoredR2 = students.filter((s) => Number(s.round2_final_score || 0) > 0).length;
     r2ScoredCount.textContent = String(scoredR2);
     flashIndicator(indicator, "Saved", false);
@@ -235,7 +238,7 @@ function renderRows() {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
     cell.className = "empty-state";
-    cell.colSpan = 7;
+    cell.colSpan = 10;
     cell.textContent = students.length
       ? "No participants match your filter or search."
       : "No participants registered yet.";
@@ -254,21 +257,44 @@ function renderRows() {
       createTextCell(Number(student.round1_final_score || 0).toFixed(2), "numeric-cell"),
     );
 
+    const pushupsCell = document.createElement("td");
+    pushupsCell.className = "round2-input-cell";
+    const pushupsPrint = document.createElement("span");
+    pushupsPrint.className = "print-score-value";
+    pushupsPrint.textContent = String(student.pushups ?? 0);
+    const pushupsWrap = document.createElement("div");
+    pushupsWrap.className = "score-cell-wrap";
+    const pushupsInput = document.createElement("input");
+    pushupsInput.type = "number";
+    pushupsInput.className = "score-input";
+    pushupsInput.min = "0";
+    pushupsInput.step = "1";
+    pushupsInput.value = String(student.pushups ?? 0);
+    pushupsInput.setAttribute("aria-label", `Pushups for ${student.name}`);
+    pushupsWrap.append(pushupsInput);
+    pushupsCell.append(pushupsPrint, pushupsWrap);
+
+    const crunchesCell = document.createElement("td");
+    crunchesCell.className = "round2-input-cell";
+    const crunchesPrint = document.createElement("span");
+    crunchesPrint.className = "print-score-value";
+    crunchesPrint.textContent = String(student.crunches ?? 0);
+    const crunchesWrap = document.createElement("div");
+    crunchesWrap.className = "score-cell-wrap";
+    const crunchesInput = document.createElement("input");
+    crunchesInput.type = "number";
+    crunchesInput.className = "score-input";
+    crunchesInput.min = "0";
+    crunchesInput.step = "1";
+    crunchesInput.value = String(student.crunches ?? 0);
+    crunchesInput.setAttribute("aria-label", `Crunches for ${student.name}`);
+    crunchesWrap.append(crunchesInput);
+    crunchesCell.append(crunchesPrint, crunchesWrap);
+
     const scoreCell = document.createElement("td");
-    const printSpan = document.createElement("span");
-    printSpan.className = "print-score-value";
-    printSpan.textContent = Number(student.round2_final_score || 0).toFixed(2);
-
-    const wrap = document.createElement("div");
-    wrap.className = "score-cell-wrap";
-
-    const input = document.createElement("input");
-    input.type = "number";
-    input.className = "score-input";
-    input.min = "0";
-    input.step = "any";
-    input.value = formatInputScore(student.round2_final_score);
-    input.setAttribute("aria-label", `Round 2 final score for ${student.name}`);
+    const scoreValue = document.createElement("span");
+    scoreValue.className = "r2-score-value";
+    scoreValue.textContent = formatInputScore(student.round2_final_score);
 
     const saveBtn = document.createElement("button");
     saveBtn.type = "button";
@@ -276,35 +302,43 @@ function renderRows() {
     saveBtn.textContent = "Save";
 
     const indicator = document.createElement("span");
-    indicator.className = "save-indicator";
+    indicator.className = "save-indicator round2-save-indicator";
     indicator.setAttribute("role", "status");
     indicator.setAttribute("aria-live", "polite");
+
+    const actionsCell = document.createElement("td");
+    actionsCell.className = "actions-column";
+    const actions = document.createElement("div");
+    actions.className = "round2-actions";
+    actions.append(saveBtn, indicator);
 
     const totalCell = document.createElement("td");
     totalCell.className = "total-score-cell";
     totalCell.textContent = Number(student.total_final_score || 0).toFixed(2);
 
-    // Live-compute total final score as admin types
-    input.addEventListener("input", () => {
-      const val = input.value.trim() === "" ? 0 : Number(input.value);
-      if (Number.isFinite(val) && val >= 0) {
-        totalCell.textContent = computeTotal(student.round1_final_score, val).toFixed(2);
+    const updateLiveScore = () => {
+      const r2 = computeRound2(pushupsInput.value, crunchesInput.value);
+      if (Number.isFinite(r2)) {
+        scoreValue.textContent = formatInputScore(r2);
+        totalCell.textContent = formatInputScore(Number(student.round1_final_score || 0) + r2);
       }
-    });
+    };
+    pushupsInput.addEventListener("input", updateLiveScore);
+    crunchesInput.addEventListener("input", updateLiveScore);
 
     const triggerSave = () =>
-      saveRound2Score(student, input, saveBtn, indicator, printSpan, totalCell);
+      saveRound2Score(student, pushupsInput, crunchesInput, saveBtn, indicator);
     saveBtn.addEventListener("click", triggerSave);
-    input.addEventListener("keydown", (event) => {
+    for (const input of [pushupsInput, crunchesInput]) input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
         triggerSave();
       }
     });
 
-    wrap.append(input, saveBtn, indicator);
-    scoreCell.append(printSpan, wrap);
-    row.append(scoreCell, totalCell);
+    scoreCell.append(scoreValue);
+    actionsCell.append(actions);
+    row.append(pushupsCell, crunchesCell, scoreCell, totalCell, actionsCell);
     round2Body.append(row);
   }
 }
@@ -319,11 +353,11 @@ async function loadData() {
     const settingsData = await readResponse(settingsRes);
     const studentsData = await readResponse(studentsRes);
 
-    weights = {
-      round1_weight: Number(settingsData.round1_weight),
-      round2_weight: Number(settingsData.round2_weight),
+    multipliers = {
+      pushup_points: Number(settingsData.pushup_points ?? 1),
+      crunch_points: Number(settingsData.crunch_points ?? 1),
     };
-    updateFormulaLabel();
+    formulaDisplay.textContent = "Total = R1 + R2";
 
     if (!Array.isArray(studentsData)) {
       throw new Error("Server returned an invalid participant list.");

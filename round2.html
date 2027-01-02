@@ -25,7 +25,7 @@
             <div>
                 <p class="eyebrow">ADMIN CONTROL ROOM</p>
                 <h1>ROUND 2</h1>
-                <p class="formula-note">Formula: <code id="formula-display">Total = (R1 × 0.4) + (R2 × 0.6)</code></p>
+                <p class="formula-note">Formula: <code id="formula-display">Total = R1 + R2</code></p>
             </div>
             <div class="badge-row" aria-live="polite">
                 <div class="count-badge badge-success">
@@ -73,7 +73,19 @@
             </div>
 
             <div class="table-wrap">
-                <table>
+                <table class="round2-table">
+                    <colgroup>
+                        <col class="round2-col-chest">
+                        <col class="round2-col-scholar">
+                        <col class="round2-col-name">
+                        <col class="round2-col-branch">
+                        <col class="round2-col-r1">
+                        <col class="round2-col-reps">
+                        <col class="round2-col-reps">
+                        <col class="round2-col-r2">
+                        <col class="round2-col-total">
+                        <col class="round2-col-actions">
+                    </colgroup>
                     <thead>
                         <tr>
                             <th scope="col">Chest No.</th>
@@ -81,12 +93,15 @@
                             <th scope="col">Name</th>
                             <th scope="col">Branch</th>
                             <th scope="col">R1 Score</th>
-                            <th scope="col">Round 2 Final Score</th>
-                            <th scope="col">Total Final Score</th>
+                            <th scope="col">Pushups</th>
+                            <th scope="col">Crunches</th>
+                            <th scope="col">R2 Score</th>
+                            <th scope="col">Total Score (R1 + R2)</th>
+                            <th scope="col" class="actions-column">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="round2-body">
-                        <tr><td class="empty-state" colspan="7">Loading Round 2 roster...</td></tr>
+                        <tr><td class="empty-state" colspan="10">Loading Round 2 roster...</td></tr>
                     </tbody>
                 </table>
             </div>

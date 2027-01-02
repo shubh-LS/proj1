@@ -67,6 +67,65 @@
     font-size: 11px;
 }
 
+/* Round 2 uses a scrollable fixed-width grid so score inputs and actions stay distinct. */
+.round2-table {
+    min-width: 1213px;
+    table-layout: fixed;
+}
+
+.round2-col-chest { width: 96px; }
+.round2-col-scholar { width: 118px; }
+.round2-col-name { width: 150px; }
+.round2-col-branch { width: 180px; }
+.round2-col-r1,
+.round2-col-r2 { width: 92px; }
+.round2-col-reps { width: 105px; }
+.round2-col-total { width: 135px; }
+.round2-col-actions { width: 140px; }
+
+.round2-table th,
+.round2-table td {
+    padding: 12px 10px;
+    vertical-align: middle;
+}
+
+.round2-table td:nth-child(3),
+.round2-table td:nth-child(4) {
+    overflow-wrap: anywhere;
+}
+
+.round2-input-cell .score-cell-wrap {
+    width: 100%;
+}
+
+.round2-table .score-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 72px;
+    max-width: 100%;
+}
+
+.r2-score-value {
+    display: inline-block;
+    min-width: 2ch;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.round2-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 110px;
+    white-space: nowrap;
+}
+
+.round2-actions .button {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
 /* Inline numeric score editor */
 .score-cell-wrap {
     display: flex;
@@ -262,6 +321,38 @@
     gap: 16px;
 }
 
+.tier-editor {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    grid-column: 1 / -1;
+}
+
+.tier-editor legend {
+    padding: 0 6px;
+    color: #f8fafc;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.tier-rows {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.tier-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: end;
+    gap: 10px;
+    padding: 10px;
+    border: 1px solid #33445d;
+    border-radius: 6px;
+    background: #0c1626;
+}
+
 .field-hint {
     color: #7b8da5;
     font-size: 11px;
@@ -454,6 +545,10 @@
         grid-template-columns: 1fr;
     }
 
+    .tier-row {
+        grid-template-columns: 1fr;
+    }
+
     .settings-card-body,
     .settings-card-header {
         padding: 16px;
@@ -469,6 +564,7 @@
 
     .formula-note,
     .score-cell-wrap,
+    .round2-col-actions,
     .settings-card,
     .inline-warning {
         display: none !important;

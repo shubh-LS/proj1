@@ -10,6 +10,8 @@ const formMessage = document.getElementById("form-message");
 const dialogTitle = document.getElementById("dialog-title");
 const saveButton = document.getElementById("save-button");
 const scholarNumberInput = studentForm.elements.scholar_number;
+const chestNumberField = document.getElementById("chest-number-field");
+const chestNumberInput = studentForm.elements.chest_number;
 
 const branchNames = [
   "Computer Science and Engineering",
@@ -227,6 +229,8 @@ function openAddDialog() {
   editingScholarNumber = null;
   studentForm.reset();
   scholarNumberInput.disabled = false;
+  chestNumberField.hidden = true;
+  chestNumberInput.required = false;
   dialogTitle.textContent = "ADD PARTICIPANT";
   saveButton.textContent = "Save participant";
   clearFormMessage();
@@ -238,6 +242,9 @@ function openEditDialog(student) {
   studentForm.elements.name.value = student.name ?? "";
   scholarNumberInput.value = student.scholar_number ?? "";
   scholarNumberInput.disabled = true;
+  chestNumberField.hidden = false;
+  chestNumberInput.value = student.chest_number ?? "";
+  chestNumberInput.required = Boolean(student.chest_number);
   studentForm.elements.branch.value = displayBranch(student.branch);
   studentForm.elements.year.value = student.year ?? "";
   studentForm.elements.gender.value = student.gender ?? "";
@@ -264,6 +271,10 @@ async function saveStudent(event) {
     ph_no: String(formData.get("ph_no")).trim(),
     email: String(formData.get("email")).trim(),
   };
+  const chestNumber = String(formData.get("chest_number") ?? "").trim();
+  if (editingScholarNumber && chestNumber) {
+    payload.chest_number = chestNumber;
+  }
   const url = editingScholarNumber
     ? apiUrl(`/api/students/${encodeURIComponent(editingScholarNumber)}`)
     : apiUrl("/api/students");
