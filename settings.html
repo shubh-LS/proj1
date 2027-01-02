@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Settings | MANIT Gym Selection</title>
     <link rel="stylesheet" href="registrations.css">
+    <link rel="stylesheet" href="admin_tabs.css">
 </head>
 <body>
     <header class="topbar">
@@ -27,24 +28,166 @@
             </div>
         </section>
 
-        <section class="placeholder-panel" aria-label="Settings placeholder">
-            <h2>Coming Soon</h2>
-            <p>
-                Event configuration and control-room preferences will live in this tab.
-            </p>
-            <div class="placeholder-note">
-                <strong>Planned module:</strong> Administrator Access (approving, disabling, and
-                managing admin accounts) will live inside <code>Settings</code> in a future slice.
-            </div>
-        </section>
+        <div class="settings-stack">
+            <!-- Card 1: Scoring & Selection Config -->
+            <section class="settings-card" aria-labelledby="scoring-heading">
+                <header class="settings-card-header">
+                    <div>
+                        <h2 id="scoring-heading">Scoring &amp; Selection Config</h2>
+                        <p>Saving weight changes immediately recalculates Total Final Score for all participants.</p>
+                    </div>
+                </header>
+                <div class="settings-card-body">
+                    <p id="weight-warning" class="inline-warning" role="status" aria-live="polite" hidden></p>
+
+                    <form id="settings-form">
+                        <div class="settings-grid">
+                            <label class="form-field">
+                                <span>Round 1 Weight <small class="field-hint">(default 0.4)</small></span>
+                                <input id="round1-weight" name="round1_weight" type="number" min="0" max="10" step="0.01" required>
+                            </label>
+                            <label class="form-field">
+                                <span>Round 2 Weight <small class="field-hint">(default 0.6)</small></span>
+                                <input id="round2-weight" name="round2_weight" type="number" min="0" max="10" step="0.01" required>
+                            </label>
+                            <label class="form-field">
+                                <span>Max Selection Quota</span>
+                                <input id="max-quota" name="max_selection_quota" type="number" min="1" step="1" required>
+                            </label>
+                            <label class="form-field">
+                                <span>Chest Start Number</span>
+                                <input id="chest-start" name="chest_start_number" type="number" min="1" step="1" required>
+                            </label>
+
+                            <div class="toggle-field">
+                                <div class="toggle-copy">
+                                    <strong>Public Student Registration Open</strong>
+                                    <span>When off, public submissions on <code>student_register.html</code> are paused; admins can still add participants.</span>
+                                </div>
+                                <label class="toggle-switch" aria-label="Toggle public student registration">
+                                    <input id="registration-open" name="registration_open" type="checkbox">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <p id="settings-message" class="status-message" role="status" aria-live="polite" hidden></p>
+
+                        <div class="card-actions">
+                            <button id="save-settings-button" class="button button-primary" type="submit">Save Settings</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <!-- Card 2: Administrator Access -->
+            <section class="settings-card" aria-labelledby="admins-heading">
+                <header class="settings-card-header">
+                    <div>
+                        <h2 id="admins-heading">Administrator Access</h2>
+                        <p>Manage staff accounts that can sign into the control room. You cannot disable your own account.</p>
+                    </div>
+                </header>
+                <div class="settings-card-body">
+                    <form id="add-admin-form" class="add-admin-form">
+                        <label class="form-field">
+                            <span>Staff Email</span>
+                            <input id="new-admin-email" name="email" type="email" placeholder="staff@manit.ac.in" required>
+                        </label>
+                        <label class="form-field">
+                            <span>Password <small class="field-hint">(min 6 chars)</small></span>
+                            <input id="new-admin-password" name="password" type="password" minlength="6" placeholder="Strong password" required>
+                        </label>
+                        <label class="form-field">
+                            <span>Role</span>
+                            <select id="new-admin-role" name="role">
+                                <option value="admin">admin</option>
+                                <option value="staff">staff</option>
+                            </select>
+                        </label>
+                        <button id="add-admin-button" class="button button-primary" type="submit">+ Add Admin</button>
+                    </form>
+
+                    <p id="admins-message" class="status-message" role="status" aria-live="polite" hidden></p>
+
+                    <div class="table-wrap" style="margin-top: 14px;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Email</th>
+                                    <th scope="col">Role</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Created</th>
+                                    <th scope="col" class="actions-column">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admins-body">
+                                <tr><td class="empty-state" colspan="5">Loading administrators...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Card 3: New Batch / Reset Zone -->
+            <section class="settings-card danger-card" aria-labelledby="reset-heading">
+                <header class="settings-card-header">
+                    <div>
+                        <h2 id="reset-heading">New Batch / Reset Zone</h2>
+                        <p>Prepare for next year's trials without touching admin accounts or scoring settings.</p>
+                    </div>
+                    <button id="backup-csv-button" class="button button-secondary" type="button">Download Backup CSV first</button>
+                </header>
+                <div class="settings-card-body">
+                    <p class="reset-warning-text">
+                        Always download a backup CSV before running a reset. <strong>Clear Scores Only</strong> keeps registered students and clears chest numbers + R1/R2/Total scores. <strong>Wipe All Participants</strong> permanently deletes all rows in <code>students</code>.
+                    </p>
+
+                    <div class="reset-controls">
+                        <label class="form-field">
+                            <span>Reset Mode</span>
+                            <select id="reset-mode">
+                                <option value="scores_only">Clear Scores Only (keep student roster)</option>
+                                <option value="full_wipe">Wipe All Participants (delete all students)</option>
+                            </select>
+                        </label>
+                        <button id="open-reset-dialog" class="button button-danger-outline" type="button">Reset Batch...</button>
+                    </div>
+
+                    <p id="reset-message" class="status-message" role="status" aria-live="polite" hidden></p>
+                </div>
+            </section>
+        </div>
     </main>
+
+    <!-- Reset confirmation dialog -->
+    <dialog id="reset-dialog" class="student-dialog">
+        <form id="reset-confirm-form" class="student-form">
+            <div class="dialog-heading">
+                <div>
+                    <p class="eyebrow" style="color: #f87171;">DESTRUCTIVE ACTION</p>
+                    <h2 id="reset-dialog-title">CONFIRM BATCH RESET</h2>
+                </div>
+                <button id="close-reset-dialog" class="icon-button close-button" type="button" aria-label="Close dialog">&times;</button>
+            </div>
+
+            <p id="reset-dialog-summary" class="reset-warning-text"></p>
+            <p id="reset-dialog-error" class="form-message" role="alert" hidden></p>
+
+            <label class="form-field full-width">
+                <span>Type <strong>RESET</strong> to confirm</span>
+                <input id="reset-confirm-input" class="confirm-input" type="text" autocomplete="off" placeholder="RESET" required>
+            </label>
+
+            <div class="dialog-actions">
+                <button id="cancel-reset-dialog" class="button button-secondary" type="button">Cancel</button>
+                <button id="confirm-reset-button" class="button button-danger" type="submit" disabled>Confirm Reset</button>
+            </div>
+        </form>
+    </dialog>
 
     <script src="config.js"></script>
     <script src="adminSession.js"></script>
-    <script>
-        if (window.AdminSession.requireToken()) {
-            window.AdminSession.bindSignOutButton("#sign-out-button");
-        }
-    </script>
+    <script src="settings.js"></script>
 </body>
 </html>

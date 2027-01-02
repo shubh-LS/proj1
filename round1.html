@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Round 1 | MANIT Gym Selection</title>
     <link rel="stylesheet" href="registrations.css">
+    <link rel="stylesheet" href="admin_tabs.css">
 </head>
 <body>
     <header class="topbar">
@@ -25,23 +26,67 @@
                 <p class="eyebrow">ADMIN CONTROL ROOM</p>
                 <h1>ROUND 1</h1>
             </div>
+            <div class="badge-row" aria-live="polite">
+                <div class="count-badge badge-success">
+                    Scored: <strong id="scored-count">0</strong>
+                </div>
+                <div class="count-badge badge-muted">
+                    Pending: <strong id="pending-count">0</strong>
+                </div>
+            </div>
         </section>
 
-        <section class="placeholder-panel" aria-label="Round 1 placeholder">
-            <h2>Coming Soon</h2>
-            <p>
-                Round 1 scoring controls will be built here. Final Round 1 scores will be stored in
-                the <code>round1_final_score</code> column on <code>students</code>.
-            </p>
+        <p id="page-message" class="page-message" role="status" aria-live="polite" hidden></p>
+
+        <section class="registrations-panel" aria-label="Round 1 scoring">
+            <div class="toolbar">
+                <label class="search-field">
+                    <span class="visually-hidden">Search participants</span>
+                    <input id="search-input" type="search" placeholder="Search chest no., scholar no., name, branch..." autocomplete="off">
+                </label>
+                <label class="control-field">
+                    <span>Sort By</span>
+                    <select id="sort-field">
+                        <option value="chest_number">Chest No.</option>
+                        <option value="scholar_number">Scholar No.</option>
+                        <option value="name">Name</option>
+                        <option value="branch">Branch</option>
+                        <option value="year">Year</option>
+                        <option value="round1_final_score">R1 Score</option>
+                    </select>
+                </label>
+                <div class="control-field order-field">
+                    <span>Order</span>
+                    <button id="sort-order-toggle" class="button button-secondary order-toggle" type="button" data-order="asc" aria-label="Sort direction: Ascending. Click to toggle.">↑ Asc</button>
+                </div>
+                <div class="toolbar-actions">
+                    <button id="assign-chest-button" class="button button-primary" type="button">Assign Chest Numbers</button>
+                    <button id="print-button" class="button button-secondary" type="button">Print</button>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Chest No.</th>
+                            <th scope="col">Sch No.</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Branch</th>
+                            <th scope="col">Year</th>
+                            <th scope="col">Round 1 Final Score</th>
+                        </tr>
+                    </thead>
+                    <tbody id="round1-body">
+                        <tr><td class="empty-state" colspan="6">Loading Round 1 roster...</td></tr>
+                    </tbody>
+                </table>
+            </div>
         </section>
     </main>
 
     <script src="config.js"></script>
     <script src="adminSession.js"></script>
-    <script>
-        if (window.AdminSession.requireToken()) {
-            window.AdminSession.bindSignOutButton("#sign-out-button");
-        }
-    </script>
+    <script src="round1.js"></script>
 </body>
 </html>

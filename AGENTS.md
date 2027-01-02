@@ -19,7 +19,8 @@
 - `admin_login.html`, `admin_login.css`, `adminLogin.js` — Admin login screen.
 - `adminSession.js` — Shared Bearer token helper, `401` redirect, and sign-out handler.
 - `registrations.html`, `registrations.css`, `registrations.js` — Registrations CRUD page + shared admin control-room styles.
-- `round1.html`, `round2.html`, `final_results.html`, `settings.html` — Clean placeholder tabs.
+- `admin_tabs.css` — Shared styles for Round 1, Round 2, Final Results, and Settings tabs.
+- `round1.html`, `round1.js`, `round2.html`, `round2.js`, `final_results.html`, `final_results.js`, `settings.html`, `settings.js` — Scoring, ranked results/CSV export, settings, admin access, and batch reset pages.
 - `student_register.html`, `studentRegistration.js`, `style.css` — Public student self-registration form.
 
 ## Database Schema
@@ -29,12 +30,13 @@
 - `admins`: `id`, `email` (unique), `password_hash`, `role`, `status` (`approved` / `pending` / `disabled`), `created_at`.
   - On startup, if `admins` is empty and `INITIAL_ADMIN_EMAIL` + `INITIAL_ADMIN_PASSWORD` are set, seed one approved admin.
 - `admin_sessions`: `token_hash` (PK, SHA-256 of opaque token), `admin_id`, `expires_at`.
+- `settings`: `id` (PK, always `1`), `round1_weight` (default `0.4`), `round2_weight` (default `0.6`), `max_selection_quota` (default `50`), `chest_start_number` (default `1`), `registration_open` (default `1`), `updated_at`.
 
 ## UI & Scope Rules
 - Theme: **dark slate control-room** (`#0b1220` bg, `#111c2e` surface, `#26364d` borders) with **amber/orange accents** (`#f59e0b` / `#fbbf24`).
 - Navigation: **exactly 5 admin tabs** — `Registrations`, `Round 1`, `Round 2`, `Final Results`, `Settings`.
 - Do **not** add `Dashboard` or `R1 Leaderboard` tabs.
-- Administrator Access management belongs inside the `Settings` tab (placeholder for now).
+- Administrator Access and New Batch / Reset live inside the `Settings` tab.
 - Every admin table view must include `@media print` styles hiding navbar, controls, and action buttons.
 
 ## Guardrails

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Round 2 | MANIT Gym Selection</title>
     <link rel="stylesheet" href="registrations.css">
+    <link rel="stylesheet" href="admin_tabs.css">
 </head>
 <body>
     <header class="topbar">
@@ -24,24 +25,76 @@
             <div>
                 <p class="eyebrow">ADMIN CONTROL ROOM</p>
                 <h1>ROUND 2</h1>
+                <p class="formula-note">Formula: <code id="formula-display">Total = (R1 × 0.4) + (R2 × 0.6)</code></p>
+            </div>
+            <div class="badge-row" aria-live="polite">
+                <div class="count-badge badge-success">
+                    Scored in R2: <strong id="r2-scored-count">0</strong>
+                </div>
+                <div class="count-badge badge-muted">
+                    Showing: <strong id="showing-count">0</strong>
+                </div>
             </div>
         </section>
 
-        <section class="placeholder-panel" aria-label="Round 2 placeholder">
-            <h2>Coming Soon</h2>
-            <p>
-                Round 2 scoring controls will be built here. Final Round 2 scores will be stored in
-                the <code>round2_final_score</code> column on <code>students</code>.
-            </p>
+        <p id="page-message" class="page-message" role="status" aria-live="polite" hidden></p>
+
+        <section class="registrations-panel" aria-label="Round 2 scoring">
+            <div class="toolbar">
+                <label class="search-field">
+                    <span class="visually-hidden">Search participants</span>
+                    <input id="search-input" type="search" placeholder="Search chest no., scholar no., name, branch..." autocomplete="off">
+                </label>
+                <label class="control-field">
+                    <span>Filter</span>
+                    <select id="filter-mode">
+                        <option value="all">All Participants</option>
+                        <option value="scored_r1">Scored in R1</option>
+                    </select>
+                </label>
+                <label class="control-field">
+                    <span>Sort By</span>
+                    <select id="sort-field">
+                        <option value="round1_final_score" selected>R1 Score</option>
+                        <option value="total_final_score">Total Score</option>
+                        <option value="round2_final_score">R2 Score</option>
+                        <option value="chest_number">Chest No.</option>
+                        <option value="scholar_number">Scholar No.</option>
+                        <option value="name">Name</option>
+                    </select>
+                </label>
+                <div class="control-field order-field">
+                    <span>Order</span>
+                    <button id="sort-order-toggle" class="button button-secondary order-toggle" type="button" data-order="desc" aria-label="Sort direction: Descending. Click to toggle.">↓ Desc</button>
+                </div>
+                <div class="toolbar-actions">
+                    <button id="print-button" class="button button-secondary" type="button">Print</button>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Chest No.</th>
+                            <th scope="col">Sch No.</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Branch</th>
+                            <th scope="col">R1 Score</th>
+                            <th scope="col">Round 2 Final Score</th>
+                            <th scope="col">Total Final Score</th>
+                        </tr>
+                    </thead>
+                    <tbody id="round2-body">
+                        <tr><td class="empty-state" colspan="7">Loading Round 2 roster...</td></tr>
+                    </tbody>
+                </table>
+            </div>
         </section>
     </main>
 
     <script src="config.js"></script>
     <script src="adminSession.js"></script>
-    <script>
-        if (window.AdminSession.requireToken()) {
-            window.AdminSession.bindSignOutButton("#sign-out-button");
-        }
-    </script>
+    <script src="round2.js"></script>
 </body>
 </html>
